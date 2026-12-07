@@ -1,0 +1,16 @@
+# Compatibility
+
+This matrix tracks app builds and physical Bluetooth checks separately. The `Linker` entry describes the owner's earlier manual client test.
+
+| Target | App build | Read-only Bluetooth | Motor control |
+| --- | --- | --- | --- |
+| macOS | Pending, Phase 1 | Pending, Phase 3 | Pending, Phase 4 |
+| iOS | Pending, Phase 1 | Pending, Phase 3 | Pending, Phase 4 |
+| Android | Planned, Phase 7 | Pending | Pending |
+| Windows | Planned, Phase 8 | Pending | Pending |
+| Linux | Planned, Phase 8 | Pending | Pending |
+| iOS nRF Connect with `Linker` | Existing third-party client | Owner observed FTMS and speed range | Owner observed Start, speed change and Stop |
+
+The [Flutter platform guides](https://docs.flutter.dev/platform-integration) document build-host requirements. Use a Mac for iOS and macOS, Windows for Windows, and Linux for Linux. The [toolchain notes](toolchain.md) record the Apple host checks for this project. The [platform research](platform-research.md) records documented plugin support and limits.
+
+For every new device or platform, record build status, supported controls, OS version, test client and observed behavior using the [hardware test checklist](hardware-testing.md). Adopt a model for public compatibility only after observing the advertised features on that model and platform.

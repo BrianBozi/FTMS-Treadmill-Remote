@@ -1,0 +1,31 @@
+# Architecture
+
+Use one Flutter and Dart application with a shared treadmill controller. Phase 1 starts with a placeholder macOS and iOS app. The BLE adapter, protocol logic and motion controls arrive in the phases listed in the [project plan](../PROJECT_PLAN.md).
+
+## Modules
+
+| Module | Interface and responsibility |
+| --- | --- |
+| Flutter remote and platform shell | Render controller snapshots and forward explicit user actions. The shell reports foreground, window visibility and quit events without managing Bluetooth itself. |
+| Treadmill controller | Accept a selected device and user intents for connection, Start, Stop and speed adjustment. Publish one snapshot with connection, control permission, command outcome, capabilities and fresh belt evidence. Own the command queue and lifecycle policy. |
+| FTMS protocol | Take bytes or typed values and return decoded data, encoded payloads or validation errors. Keep the protocol pure Dart so fixtures can exercise it without Flutter or a device. |
+| BLE transport | Scan, open one selected peripheral session, and expose discovered characteristics, reads, subscriptions, writes and link events. Translate platform errors and isolate plugin-owned objects. |
+
+The transport interface is the initial seam. A `universal_ble` adapter handles Apple hardware first and an in-memory adapter drives deterministic controller tests. Let both report the same connection and subscription events. Keep the plugin out of widgets and the protocol module. Add native Swift code only if the menu bar or lifecycle proof exposes a gap that the shared shell cannot cover. See the [platform research](platform-research.md) for package candidates and caveats.
+
+## Connection and command policy
+
+1. Prefer showing candidates advertising FTMS and offer a broader scan for devices that omit it. The user selects a device before the adapter connects.
+2. Discover the FTMS capabilities for the selected peripheral. Attach event listeners, confirm the control-point indication subscription and acquire control before sending motion commands. Offer read-only telemetry if it is available and control cannot be acquired.
+3. Register the pending command with the current session and opcode before writing. Keep one procedure in flight until its matching indication, an explicit failure or a bounded timeout. A new session discards old subscriptions, queued commands and pending responses.
+4. Stop discards any unsent Start and speed changes. If the link can still send it, dispatch Stop at the next available procedure slot. A procedure already submitted may complete before Stop can go out. Show when remote Stop is unavailable or unconfirmed and point the user to the treadmill's physical stop method.
+
+After an ambiguous timeout, block movement-increasing commands until the session is recovered. Ignore results from a prior session and avoid reusing an ambiguous opcode in the same session. The user must confirm each Start from a confirmed stopped state with a valid speed range and control permission. Return to unknown belt state after connection loss or stale telemetry. Reconnect and mobile resume must rebuild readiness before moving the belt. Link status, control permission and physical belt evidence are independent.
+
+The controller keeps the requested target, last accepted target and measured belt speed separate. Use fresh measured speed as the primary evidence of motion and corroborate it with machine status when available. Document the evidence sufficient to report a stopped belt for each tested device. The [protocol notes](ftms-protocol.md) and [hardware checklist](hardware-testing.md) define what to record from the test device.
+
+## Ownership and verification
+
+The running macOS app owns the session while its popup is hidden. Treat explicit Quit, app termination and sleep as separate cases. The first iOS release uses foreground control and revalidates state on resume. The UI never treats app quit or loss of Bluetooth as evidence that the treadmill stopped.
+
+Test the protocol through recorded byte fixtures. Test permission loss, delayed indications, ambiguous timeouts, Stop priority and reconnect through the controller using the in-memory adapter and deterministic time. Use the same controller interface in the diagnostic view and the public remote so both exercise the same rules.
