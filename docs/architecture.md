@@ -13,6 +13,8 @@ Use one Flutter and Dart application with a shared treadmill controller. Phase 1
 
 The transport interface is the initial seam. A `universal_ble` adapter handles Apple hardware first and an in-memory adapter drives deterministic controller tests. Let both report the same connection and subscription events. Keep the plugin out of widgets and the protocol module. Add native Swift code only if the menu bar or lifecycle proof exposes a gap that the shared shell cannot cover. See the [platform research](platform-research.md) for package candidates and caveats.
 
+Flutter's architecture guide gives examples of keeping widget behavior separate from state and platform access. The module table above defines the split for this app. [Flutter app architecture guide](https://docs.flutter.dev/app-architecture/guide)
+
 ## Connection and command policy
 
 1. Prefer showing candidates advertising FTMS and offer a broader scan for devices that omit it. The user selects a device before the adapter connects.
@@ -27,5 +29,7 @@ The controller keeps the requested target, last accepted target and measured bel
 ## Ownership and verification
 
 The running macOS app owns the session while its popup is hidden. Treat explicit Quit, app termination and sleep as separate cases. The first iOS release uses foreground control and revalidates state on resume. The UI never treats app quit or loss of Bluetooth as evidence that the treadmill stopped.
+
+Use Flutter's lifecycle callbacks for foreground and resume events. Window visibility remains a separate input from the desktop shell. [Flutter AppLifecycleListener](https://api.flutter.dev/flutter/widgets/AppLifecycleListener-class.html)
 
 Test the protocol through recorded byte fixtures. Test permission loss, delayed indications, ambiguous timeouts, Stop priority and reconnect through the controller using the in-memory adapter and deterministic time. Use the same controller interface in the diagnostic view and the public remote so both exercise the same rules.

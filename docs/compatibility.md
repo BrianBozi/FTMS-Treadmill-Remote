@@ -13,4 +13,6 @@ This matrix tracks app builds and physical Bluetooth checks separately. The `Lin
 
 The [Flutter platform guides](https://docs.flutter.dev/platform-integration) document build-host requirements. Use a Mac for iOS and macOS, Windows for Windows, and Linux for Linux. The [toolchain notes](toolchain.md) record the Apple host checks for this project. The [platform research](platform-research.md) records documented plugin support and limits.
 
+Use Flutter's deployment matrix to check framework-supported OS versions. Follow the Apple setup guides for local builds and device prerequisites. Record treadmill results separately for each tested OS and device. [Flutter supported deployment platforms](https://docs.flutter.dev/reference/supported-platforms) · [macOS setup](https://docs.flutter.dev/platform-integration/macos/setup) · [iOS setup](https://docs.flutter.dev/platform-integration/ios/setup)
+
 For every new device or platform, record build status, supported controls, OS version, test client and observed behavior using the [hardware test checklist](hardware-testing.md). Adopt a model for public compatibility only after observing the advertised features on that model and platform.
