@@ -209,7 +209,7 @@ Follow these rules throughout development:
 - If there are no commits, name the initial branch `main` and make a documentation-only baseline commit with the plan, README and documentation skeleton. For an existing history, inspect it and preserve its work.
 - Create a separate branch for each development phase, starting with `TASK/project-planning` from the baseline.
 - Commit planning decisions on the Phase 0 branch. Resolve how to carry approved changes forward before starting a subsequent phase.
-- Use `FEATURE/`, `TASK/` or `FIX/` branch prefixes.
+- Use `FEATURE/`, `TASK/` or `FIX/` branch prefixes unless a phase specifies different casing.
 - Never use `codex/`, `ai/` or similar branch prefixes.
 - Do not implement multiple development phases in a single branch.
 - Make small, meaningful commits.
@@ -269,7 +269,7 @@ Keep Phase 0 focused on planning, documentation and toolchain verification. Sche
 
 ## Phase 1 — Project initialization
 
-Branch: `TASK/project-initialization`
+Branch: `task/project-initialization`
 
 Create the foundation for the multiplatform Flutter project.
 

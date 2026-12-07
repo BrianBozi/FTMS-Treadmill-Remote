@@ -28,6 +28,28 @@ flutter --version
 flutter doctor -v
 ```
 
-## Phase 1 handoff
+## Run and verify the starter
 
-Start the Flutter project with macOS and iOS targets and a placeholder interface. Add formatting, analysis, a smoke test and CI using the pinned SDK. Verify a macOS build and an iOS simulator build, and record physical-device signing separately. Phase 3 will evaluate the BLE adapter version against hardware and determine whether any native platform code is necessary. License selection remains an owner decision.
+Run these commands from the repository root with Flutter 3.50.2 on your path.
+
+```sh
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-pub --fatal-infos
+flutter test --no-pub
+```
+
+The GitHub Actions workflow runs these checks on pull requests and pushes to `main`. The entry point is `lib/main.dart`, the preview and themes live in `lib/app/`, and the first unit and widget tests are in `test/app/`. For an Apple build check, use the debug macOS and iOS simulator targets.
+
+```sh
+flutter build macos --debug --no-pub
+flutter build ios --debug --simulator --no-pub
+```
+
+Run the preview on macOS with `flutter run -d macos`. For iOS, open Simulator from Xcode, boot an iPhone and run `flutter devices`. Pass the simulator's listed ID to `flutter run -d <simulator-id>`. A successful run shows the app name and a message identifying it as a preview.
+
+Choose your own development team in Xcode when testing on a physical iPhone. Record device and signing checks separately from the simulator build in the [compatibility matrix](compatibility.md).
+
+### Apple builds in synced folders
+
+On the development Mac, File Provider attached Finder metadata to generated app and framework bundles under the Documents workspace. The macOS build reported `resource fork, Finder information, or similar detritus not allowed`. The iOS simulator build reported Xcode status 255 with the same code-signing error in verbose output. If either error occurs, build from a checkout in a local folder outside any sync service. [Apple code-signing guidance](https://developer.apple.com/library/archive/qa/qa1940/_index.html)
