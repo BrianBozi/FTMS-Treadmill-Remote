@@ -4,7 +4,7 @@ A planned free, offline Bluetooth remote for treadmills and walking pads with co
 
 ## Project status
 
-The project is in Phase 0, research and planning. The first hardware milestone is to verify Bluetooth discovery, connection and device capabilities on macOS and iOS. Android, Windows and Linux are planned for later phases.
+Phase 0 research and planning are complete. The next milestone is a Flutter project for macOS and iOS. The first hardware milestone is to verify Bluetooth discovery, connection and device capabilities on those platforms. Android, Windows and Linux are planned for later phases.
 
 Initial manual testing used nRF Connect on iOS with one treadmill advertised as `Linker`. That test confirmed FTMS control on the treadmill. Its retail model remains unidentified, and app compatibility will be verified separately for each treadmill and platform.
 
@@ -20,4 +20,4 @@ Keep the treadmill's physical stop method within reach. Bluetooth can disconnect
 ## Project documentation
 
 - [Project plan](PROJECT_PLAN.md) covers scope, hardware findings, milestones and acceptance criteria.
-- [Documentation index](docs/README.md) lists the technical documentation planned for Phase 0.
+- [Documentation index](docs/README.md) links to the architecture, toolchain and compatibility notes.
