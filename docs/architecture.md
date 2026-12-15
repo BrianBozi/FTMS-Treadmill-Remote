@@ -11,7 +11,9 @@ Use one Flutter and Dart application with a shared treadmill controller. Phase 1
 | FTMS protocol | Take bytes or typed values and return decoded data, encoded payloads or validation errors. Keep the protocol pure Dart so fixtures can exercise it without Flutter or a device. |
 | BLE transport | Scan, open one selected peripheral session, and expose discovered characteristics, reads, subscriptions, writes and link events. Translate platform errors and isolate plugin-owned objects. |
 
-The transport interface is the initial seam. A `universal_ble` adapter handles Apple hardware first and an in-memory adapter drives deterministic controller tests. Let both report the same connection and subscription events. Keep the plugin out of widgets and the protocol module. Add native Swift code only if the menu bar or lifecycle proof exposes a gap that the shared shell cannot cover. See the [platform research](platform-research.md) for package candidates and caveats.
+The [BLE transport interface](../lib/core/ble/ble_transport.dart) separates the app from the plugin. A scan yields advertisements. The user selects a device by its platform ID, even when names repeat or services are absent from the advertisement. Each connection returns a new session. Its `disconnected` future completes on local disconnect or link loss. Closing an old session leaves a newer connection intact.
+
+The [in-memory adapter](../test/support/in_memory_ble_transport.dart) replays scan results and simulates link loss in tests. The planned `universal_ble` adapter will handle Apple hardware first. Keep plugin objects out of widgets and the protocol module. See the [platform research](platform-research.md) for package candidates and caveats.
 
 Flutter's architecture guide gives examples of keeping widget behavior separate from state and platform access. The module table above defines the split for this app. [Flutter app architecture guide](https://docs.flutter.dev/app-architecture/guide)
 

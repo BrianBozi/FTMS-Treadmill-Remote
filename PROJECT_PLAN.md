@@ -351,9 +351,20 @@ Acceptance criteria:
 
 ## Phase 3 — Bluetooth communication
 
-Branch: `FEATURE/bluetooth-controller`
+Branch: `feature/bluetooth-controller`
 
 Implement the Bluetooth transport layer.
+
+### Implementation checkpoints
+
+Run the tests and review each checkpoint before starting the next one.
+
+1. **Bluetooth foundation.** Define the transport and session interfaces, exercise them with an in-memory adapter and evaluate the BLE dependency in isolated Apple builds.
+2. **Permissions and discovery.** Pin the evaluated package, configure the Apple runners, report adapter and permission state and support preferred and broader scans.
+3. **Connection management.** Connect to the selected device, handle failures and timeouts and clean up on disconnect.
+4. **FTMS discovery.** Inspect services and properties, read features and speed limits and recognize telemetry-only devices.
+5. **Subscriptions and writes.** Confirm subscriptions and test write modes using fixtures or a non-actuating peripheral.
+6. **Diagnostics and verification.** Use a read-only diagnostic view and the [hardware checklist](docs/hardware-testing.md) to record Mac and physical iPhone results separately.
 
 Tasks:
 

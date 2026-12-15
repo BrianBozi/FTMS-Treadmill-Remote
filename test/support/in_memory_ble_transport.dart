@@ -1,0 +1,49 @@
+import 'dart:async';
+
+import 'package:ftms_treadmill_remote/core/ble/ble_transport.dart';
+
+/// Each scan replays one finite sequence of advertisements.
+final class InMemoryBleTransport implements BleTransport {
+  InMemoryBleTransport(this.advertisements);
+
+  final List<BleAdvertisement> advertisements;
+  _Session? _session;
+
+  /// Simulates link loss initiated outside the app.
+  void dropConnection() => _session?.close();
+
+  @override
+  Stream<BleAdvertisement> scan() => Stream.fromIterable(advertisements);
+
+  @override
+  Future<BleSession> connect(String deviceId) async {
+    if (_session?.isOpen ?? false) {
+      throw StateError('Disconnect the current device first');
+    }
+    if (!advertisements.any((device) => device.deviceId == deviceId)) {
+      throw const BleDeviceUnavailable();
+    }
+    return _session = _Session(deviceId);
+  }
+}
+
+final class _Session implements BleSession {
+  _Session(this.deviceId);
+
+  @override
+  final String deviceId;
+
+  final _closed = Completer<void>();
+
+  bool get isOpen => !_closed.isCompleted;
+
+  @override
+  Future<void> get disconnected => _closed.future;
+
+  void close() {
+    if (isOpen) _closed.complete();
+  }
+
+  @override
+  Future<void> disconnect() async => close();
+}
