@@ -4,7 +4,7 @@ A planned free, offline Bluetooth remote for treadmills and walking pads with co
 
 ## Project status
 
-The repository includes a Flutter preview for macOS and iOS. The first hardware milestone is to verify Bluetooth discovery, connection and device capabilities on those platforms. Android, Windows and Linux are planned for later phases.
+The Flutter preview for macOS and iOS scans for nearby Bluetooth devices. Connections and motor controls are still in development. Physical Bluetooth verification is pending on both platforms. Android, Windows and Linux are planned for later phases.
 
 Initial manual testing used nRF Connect on iOS with one treadmill advertised as `Linker`. That test confirmed FTMS control on the treadmill. Its retail model remains unidentified, and app compatibility will be verified separately for each treadmill and platform.
 
@@ -25,6 +25,8 @@ Use Flutter 3.50.2 with Xcode on macOS. See the [development setup](docs/toolcha
 flutter pub get --enforce-lockfile
 flutter run -d macos
 ```
+
+Choose **Scan for treadmills** to look for devices advertising FTMS. Allow Bluetooth access when prompted. If your treadmill is missing, choose **Scan all nearby devices**. This includes devices that omit FTMS from their advertisements. A scan lasts ten seconds and can be canceled. Seeing a name or FTMS advertisement alone does not confirm compatibility.
 
 ## Project documentation
 

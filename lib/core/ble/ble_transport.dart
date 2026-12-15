@@ -13,10 +13,22 @@ final class BleAdvertisement {
   final Set<String> serviceUuids;
 }
 
-abstract interface class BleTransport {
-  /// Listen to start a scan. Cancel the subscription to stop it.
-  Stream<BleAdvertisement> scan();
+enum BleScanFailure implements Exception {
+  busy,
+  permissionDenied,
+  poweredOff,
+  unsupported,
+  unavailable,
+  failed,
+}
 
+abstract interface class BleScanner {
+  /// Listen to start a scan, optionally limited to an advertised service.
+  /// Cancel the subscription to stop it.
+  Stream<BleAdvertisement> scan({String? serviceUuid});
+}
+
+abstract interface class BleTransport implements BleScanner {
   /// Opens the selected device. Throws [StateError] if a session is active.
   /// Throws [BleDeviceUnavailable] if the device is no longer reachable.
   Future<BleSession> connect(String deviceId);

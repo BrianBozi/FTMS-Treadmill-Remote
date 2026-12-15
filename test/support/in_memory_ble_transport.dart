@@ -13,7 +13,11 @@ final class InMemoryBleTransport implements BleTransport {
   void dropConnection() => _session?.close();
 
   @override
-  Stream<BleAdvertisement> scan() => Stream.fromIterable(advertisements);
+  Stream<BleAdvertisement> scan({String? serviceUuid}) =>
+      Stream.fromIterable(advertisements).where(
+        (device) =>
+            serviceUuid == null || device.serviceUuids.contains(serviceUuid),
+      );
 
   @override
   Future<BleSession> connect(String deviceId) async {

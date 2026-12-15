@@ -6,7 +6,7 @@ Reviewed December 7, 2026. The versions below are published candidates. The proj
 
 On December 15, 2026, we tested [`universal_ble` 3.5.0](https://pub.dev/packages/universal_ble/versions/3.5.0) in an isolated copy of the app at `f9449fb`. The [release notes](https://pub.dev/packages/universal_ble/changelog#350) describe improved reporting of connection failures, including native Apple error codes. The package uses the BSD-3-Clause license and requires Dart 3.3+ and Flutter 3.19+. Its Swift package targets iOS 13.1+ and macOS 10.15+. The app keeps its higher iOS 15 and macOS 12 minimums.
 
-Flutter 3.50.2 resolved the exact version and both the macOS debug and iOS Simulator debug builds passed with the plugin registered. Pin `3.5.0` in the app when adding permissions and scanning in 3.2. The [Apple hardware checks](hardware-testing.md) remain pending.
+Flutter 3.50.2 resolved the exact version and both the macOS debug and iOS Simulator debug builds passed with the plugin registered. Phase 3.2 pins `3.5.0` in the app for permissions and scanning. The [Apple hardware checks](hardware-testing.md) remain pending.
 
 ## Phase 0 package candidates
 
