@@ -301,22 +301,18 @@ Acceptance criteria:
 
 ## Phase 2 — FTMS protocol engine
 
-Branch: `FEATURE/ftms-protocol`
+Branch: `feature/ftms-protocol`
 
 Implement the pure Dart FTMS protocol layer without connecting to physical Bluetooth hardware.
 
-Tasks:
+### Review checkpoints
 
-- Define standard FTMS service and characteristic UUIDs.
-- Implement request-control encoding.
-- Implement start and stop commands.
-- Implement target-speed encoding.
-- Implement control point response decoding.
-- Implement supported-speed-range decoding.
-- Implement treadmill data decoding using the FTMS flags.
-- Implement machine status decoding.
-- Implement speed unit conversions.
-- Implement speed validation and increment handling.
+Run the relevant tests and review each checkpoint before starting the next one.
+
+1. **Command encoding.** Encode Request Control, Start, Stop and Set Target Speed. Match the recorded treadmill packets and reject speed values outside the command's unsigned 16-bit field.
+2. **Packet decoding.** Define the standard UUIDs and decode control-point responses, supported speed ranges, flag-dependent treadmill data and machine status.
+3. **Speed policy.** Implement MPH and KM/H conversions, device limits and increment handling.
+4. **Verification and review.** Run the full formatting, analysis and regression checks and prepare the Phase 2 pull request.
 
 Keep protocol speeds as integer hundredths of km/h. Keep decoded ranges, increment validity and the device's acceptance of off-grid endpoints separate.
 
