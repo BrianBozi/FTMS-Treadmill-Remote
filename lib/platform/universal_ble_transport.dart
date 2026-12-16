@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:universal_ble/universal_ble.dart';
 
@@ -98,6 +99,95 @@ final class _PeripheralSession implements BleSession {
   @override
   Future<void> get disconnected => _disconnected.future;
 
+  @override
+  Future<GattCharacteristics?> discoverService(String serviceUuid) async {
+    final services = await _discoverFreshServices();
+    final matches = services
+        .where((service) => service.uuid == serviceUuid)
+        .toList();
+    if (matches.isEmpty) return null;
+    if (matches.length > 1) throw GattFailure.ambiguous;
+
+    // Reads address a characteristic by UUID, so duplicates cannot be resolved.
+    final properties = <String, Set<GattProperty>>{};
+    for (final characteristic in matches.single.characteristics) {
+      final uuid = characteristic.uuid;
+      if (properties.containsKey(uuid)) throw GattFailure.ambiguous;
+      properties[uuid] = _supportedProperties(characteristic);
+    }
+    return Map.unmodifiable(properties);
+  }
+
+  // The plugin shares in-flight discoveries by device ID across connections.
+  // Wait for any previous request to settle, then ask again for this session.
+  static final _discoveryFinished = <String, Future<void>>{};
+
+  Future<List<BleService>> _discoverFreshServices() async {
+    final previous = _discoveryFinished[deviceId];
+    final finished = Completer<void>();
+    _discoveryFinished[deviceId] = finished.future;
+    try {
+      if (previous != null) await previous;
+      return await _whileConnected(
+        () => UniversalBle.discoverServices(deviceId, timeout: _gattTimeout),
+        GattFailure.discoveryFailed,
+      );
+    } finally {
+      if (_discoveryFinished[deviceId] == finished.future) {
+        _discoveryFinished.remove(deviceId);
+      }
+      finished.complete();
+    }
+  }
+
+  @override
+  Future<Uint8List> readCharacteristic(
+    String serviceUuid,
+    String characteristicUuid,
+  ) {
+    return _whileConnected(
+      () => UniversalBle.read(
+        deviceId,
+        serviceUuid,
+        characteristicUuid,
+        timeout: _gattTimeout,
+      ),
+      GattFailure.readFailed,
+    );
+  }
+
+  static const _gattTimeout = Duration(seconds: 10);
+
+  void _requireOpenSession() {
+    if (isClosed || _pendingDisconnect != null) {
+      throw GattFailure.disconnected;
+    }
+  }
+
+  Future<T> _whileConnected<T>(
+    Future<T> Function() operation,
+    GattFailure failure,
+  ) async {
+    _requireOpenSession();
+    try {
+      final result = await operation();
+      // The same device ID may already belong to a different session.
+      _requireOpenSession();
+      return result;
+    } on TimeoutException {
+      throw GattFailure.timedOut;
+    } on UniversalBleException catch (error) {
+      if (error.code == UniversalBleErrorCode.deviceDisconnected) {
+        markClosed();
+        throw GattFailure.disconnected;
+      }
+      if (error.code == UniversalBleErrorCode.operationTimeout) {
+        throw GattFailure.timedOut;
+      }
+      throw failure;
+    }
+  }
+
   void markClosed() {
     if (_disconnected.isCompleted) return;
     unawaited(_linkChanges.cancel());
@@ -125,4 +215,18 @@ final class _PeripheralSession implements BleSession {
     }
     if (!isClosed) throw BleDisconnectUnconfirmed(this);
   }
+}
+
+Set<GattProperty> _supportedProperties(BleCharacteristic characteristic) {
+  final properties = characteristic.properties;
+  return Set.unmodifiable({
+    if (properties.contains(CharacteristicProperty.read)) GattProperty.read,
+    if (properties.contains(CharacteristicProperty.notify)) GattProperty.notify,
+    if (properties.contains(CharacteristicProperty.indicate))
+      GattProperty.indicate,
+    if (properties.contains(CharacteristicProperty.write))
+      GattProperty.writeWithResponse,
+    if (properties.contains(CharacteristicProperty.writeWithoutResponse))
+      GattProperty.writeWithoutResponse,
+  });
 }

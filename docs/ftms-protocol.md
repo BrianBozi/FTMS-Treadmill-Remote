@@ -13,6 +13,12 @@ The app acts as a Bluetooth LE central and as an FTMS collector. Read the Blueto
 
 The Dart decoders accept one characteristic value at a time. Invalid frames throw `FormatException`. Unrecognized control result codes and machine status events remain distinguishable from success or a known state, with their numeric codes and any parameters preserved.
 
+## Interpreting discovered capabilities
+
+The [feature decoder](../lib/core/ftms/ftms_features.dart) reads exactly eight bytes from `2ACC`. The first little-endian 32-bit field describes machine features. Bit 0 indicates average speed reporting. The second field describes target settings. Its bit 0 indicates speed targeting. The preview preserves both fields in hexadecimal. See the [Fitness Machine Service specification, §4.3.1](https://www.bluetooth.com/specifications/specs/fitness-machine-service-1-0-1/) and the [Bluetooth SIG target speed test](https://files.bluetooth.com/wp-content/uploads/dlm_uploads/2024/10/FTMS.TS_.p6.pdf#page=53).
+
+The preview looks for Notify on Treadmill Data. It classifies a treadmill as telemetry-only unless the control point offers Indicate and at least one write mode. To report speed targeting, the preview also requires the target speed bit and a range that passes the speed policy. Subscription confirmation and control permission are separate checks. The feature packets in the tests are synthetic. The owner recorded the speed range separately.
+
 ## Commands and confirmation
 
 Standard FTMS uses Write With Response and Indicate on the control point. The test treadmill reportedly exposes Write Without Response and Indicate. Select the advertised mode before sending. Prefer Write With Response where supported and accept Write Without Response when it is the only advertised write mode and indications are available. Confirm subscription before requesting control. [Bluetooth SIG control-point characteristic test](https://files.bluetooth.com/wp-content/uploads/dlm_uploads/2024/10/FTMS.TS_.p6.pdf#page=16)

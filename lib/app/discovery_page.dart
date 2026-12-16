@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/ble/ble_transport.dart';
 import '../core/ble/treadmill_discovery.dart';
 import '../core/ftms/ftms_uuids.dart';
+import 'treadmill_details.dart';
 
 class DiscoveryPage extends StatefulWidget {
   const DiscoveryPage({
@@ -166,7 +167,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'This preview checks Bluetooth connections. Treadmill controls are unavailable.',
+          'This preview reads treadmill capabilities. Treadmill controls are unavailable.',
         ),
         const SizedBox(height: 20),
         if (_notice case final notice?) Text(notice),
@@ -187,6 +188,8 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         OutlinedButton(onPressed: _disconnect, child: Text(action))
       else
         const LinearProgressIndicator(),
+      if (_linkStatus == _LinkStatus.connected && _session != null)
+        TreadmillDetails(key: ObjectKey(_session), session: _session!),
     ];
   }
 
@@ -258,7 +261,7 @@ class _DeviceRow extends StatelessWidget {
           Text(
             device.serviceUuids.contains(FtmsUuids.service)
                 ? 'FTMS advertised'
-                : 'Compatibility unknown',
+                : 'FTMS not advertised',
           ),
         ],
       ),

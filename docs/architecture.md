@@ -21,6 +21,12 @@ The [Bluetooth transport](../lib/platform/universal_ble_transport.dart) reserves
 
 Flutter's architecture guide gives examples of keeping widget behavior separate from state and platform access. The module table above defines the split for this app. [Flutter app architecture guide](https://docs.flutter.dev/app-architecture/guide)
 
+### Read-only capability discovery
+
+After connection, [capability discovery](../lib/core/ble/treadmill_capabilities.dart) inspects the FTMS service on that session. An omitted service in the scan does not prevent discovery. The adapter rejects ambiguous UUIDs, applies a ten-second timeout to each native discovery or read and discards results after disconnect. On a rapid reconnect, it waits for any outstanding discovery for that device to finish before requesting a fresh service list.
+
+The feature and range reads are independent. A missing, unreadable or malformed value leaves the other result visible. The [preview](../lib/app/treadmill_details.dart) reports properties and decoded values separately from subscription confirmation, control acquisition and motion evidence. Those later checks remain pending.
+
 ## Connection and command policy
 
 1. Prefer showing candidates advertising FTMS and offer a broader scan for devices that omit it. The user selects a device before the adapter connects.

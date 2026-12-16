@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// A scan result. Only the platform-scoped ID identifies the peripheral.
 final class BleAdvertisement {
   BleAdvertisement({
@@ -57,9 +59,36 @@ final class BleDeviceUnavailable implements Exception {
   String toString() => 'The selected Bluetooth device is unavailable.';
 }
 
+enum GattFailure implements Exception {
+  disconnected,
+  ambiguous,
+  timedOut,
+  discoveryFailed,
+  readFailed,
+}
+
+enum GattProperty {
+  read,
+  notify,
+  indicate,
+  writeWithResponse,
+  writeWithoutResponse,
+}
+
+/// Characteristic properties keyed by canonical UUID within one service.
+typedef GattCharacteristics = Map<String, Set<GattProperty>>;
+
 /// One connection to a peripheral, scoped to this session even on reconnect.
 abstract interface class BleSession {
   String get deviceId;
+
+  /// Returns null when the service is absent from the connected peripheral.
+  Future<GattCharacteristics?> discoverService(String serviceUuid);
+
+  Future<Uint8List> readCharacteristic(
+    String serviceUuid,
+    String characteristicUuid,
+  );
 
   /// Completes on either local disconnect or link loss.
   Future<void> get disconnected;

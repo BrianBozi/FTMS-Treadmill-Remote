@@ -1,10 +1,20 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:ftms_treadmill_remote/core/ble/ble_transport.dart';
 
+class InMemoryService {
+  const InMemoryService(this.characteristics, {this.values = const {}});
+
+  final GattCharacteristics characteristics;
+  final Map<String, List<int>> values;
+}
+
 /// Each scan replays one finite sequence of advertisements.
 final class InMemoryBleTransport implements BleTransport {
-  InMemoryBleTransport(this.advertisements);
+  InMemoryBleTransport(this.advertisements, {this.servicesByDevice = const {}});
+
+  final Map<String, Map<String, InMemoryService>> servicesByDevice;
 
   final List<BleAdvertisement> advertisements;
   _InMemorySession? _session;
@@ -27,14 +37,36 @@ final class InMemoryBleTransport implements BleTransport {
     if (!advertisements.any((device) => device.deviceId == deviceId)) {
       throw const BleDeviceUnavailable();
     }
-    final session = _InMemorySession(deviceId);
+    final session = _InMemorySession(
+      deviceId,
+      servicesByDevice[deviceId] ?? const {},
+    );
     _session = session;
     return session;
   }
 }
 
 final class _InMemorySession implements BleSession {
-  _InMemorySession(this.deviceId);
+  _InMemorySession(this.deviceId, this.services);
+
+  final Map<String, InMemoryService> services;
+
+  @override
+  Future<GattCharacteristics?> discoverService(String serviceUuid) async {
+    if (!isOpen) throw GattFailure.disconnected;
+    return services[serviceUuid]?.characteristics;
+  }
+
+  @override
+  Future<Uint8List> readCharacteristic(
+    String serviceUuid,
+    String characteristicUuid,
+  ) async {
+    if (!isOpen) throw GattFailure.disconnected;
+    final value = services[serviceUuid]?.values[characteristicUuid];
+    if (value == null) throw GattFailure.readFailed;
+    return Uint8List.fromList(value);
+  }
 
   @override
   final String deviceId;

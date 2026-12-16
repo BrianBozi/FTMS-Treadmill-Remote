@@ -21,6 +21,74 @@ Future<void> _tapConnect(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'a telemetry-only device can report average speed without target support',
+    (tester) async {
+      const treadmill = InMemoryService(
+        {
+          FtmsUuids.treadmillData: {GattProperty.notify},
+          FtmsUuids.feature: {GattProperty.read},
+        },
+        values: {
+          FtmsUuids.feature: [1, 0, 0, 0, 0, 0, 0, 0],
+        },
+      );
+      final transport = InMemoryBleTransport(
+        [BleAdvertisement(deviceId: 'pad')],
+        servicesByDevice: const {
+          'pad': {FtmsUuids.service: treadmill},
+        },
+      );
+      await _scanAllDevices(tester, transport);
+      await _tapConnect(tester);
+      expect(find.text('Treadmill telemetry only'), findsOneWidget);
+      expect(find.text('Average speed'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('Disconnect'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a broad scan discovers FTMS after connection and clears it on link loss',
+    (tester) async {
+      const treadmill = InMemoryService(
+        {
+          FtmsUuids.treadmillData: {GattProperty.notify},
+          FtmsUuids.controlPoint: {
+            GattProperty.writeWithResponse,
+            GattProperty.indicate,
+          },
+          FtmsUuids.feature: {GattProperty.read},
+          FtmsUuids.supportedSpeedRange: {GattProperty.read},
+        },
+        values: {
+          FtmsUuids.feature: [1, 0, 0, 0, 1, 0, 0, 0],
+          FtmsUuids.supportedSpeedRange: [0xa0, 0, 0x24, 0x03, 0x20, 0],
+        },
+      );
+      final transport = InMemoryBleTransport(
+        [BleAdvertisement(deviceId: 'pad')],
+        servicesByDevice: const {
+          'pad': {FtmsUuids.service: treadmill},
+        },
+      );
+      await _scanAllDevices(tester, transport);
+      await _tapConnect(tester);
+
+      expect(find.text('FTMS control point detected'), findsOneWidget);
+      expect(find.text('1.60–8.04 km/h'), findsOneWidget);
+      expect(find.text('0.32 km/h'), findsOneWidget);
+      expect(find.text('8.00 km/h'), findsOneWidget);
+      expect(find.text('Disconnect'), findsOneWidget);
+      expect(find.text('Start'), findsNothing);
+
+      transport.dropConnection();
+      await tester.pumpAndSettle();
+      expect(find.text('1.60–8.04 km/h'), findsNothing);
+      expect(find.text('Connect'), findsOneWidget);
+    },
+  );
+
   testWidgets('leaving the preview releases its connection', (tester) async {
     final transport = InMemoryBleTransport([BleAdvertisement(deviceId: 'pad')]);
     await _scanAllDevices(tester, transport);
