@@ -43,13 +43,13 @@ void main() {
       BleAdvertisement(deviceId: 'first'),
       BleAdvertisement(deviceId: 'second'),
     ]);
-    final first = await transport.connect('first');
+    final firstSession = await transport.connect('first');
 
     await expectLater(transport.connect('second'), throwsStateError);
-    await first.disconnect();
-    final second = await transport.connect('second');
-    expect(second.deviceId, 'second');
-    await second.disconnect();
+    await firstSession.disconnect();
+    final secondSession = await transport.connect('second');
+    expect(secondSession.deviceId, 'second');
+    await secondSession.disconnect();
   });
 
   test(
@@ -71,14 +71,14 @@ void main() {
   test('link loss allows reconnect and stale cleanup leaves it open', () async {
     final adapter = InMemoryBleTransport([BleAdvertisement(deviceId: 'pad')]);
     final BleTransport transport = adapter;
-    final first = await transport.connect('pad');
+    final firstSession = await transport.connect('pad');
 
     adapter.dropConnection();
-    await first.disconnected;
-    final current = await transport.connect('pad');
-    await first.disconnect();
+    await firstSession.disconnected;
+    final reconnectedSession = await transport.connect('pad');
+    await firstSession.disconnect();
 
     await expectLater(transport.connect('pad'), throwsStateError);
-    await current.disconnect();
+    await reconnectedSession.disconnect();
   });
 }

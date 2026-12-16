@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import 'app/remote_app.dart';
-import 'platform/universal_ble_scanner.dart';
+import 'platform/universal_ble_transport.dart';
 
 void main() {
-  runApp(const RemoteApp(scanner: UniversalBleScanner()));
+  runApp(RemoteApp(transport: UniversalBleTransport()));
 }

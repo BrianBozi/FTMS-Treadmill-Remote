@@ -46,7 +46,7 @@ flutter build macos --debug --no-pub
 flutter build ios --debug --simulator --no-pub
 ```
 
-Run the preview on macOS with `flutter run -d macos`. For iOS, open Simulator from Xcode, boot an iPhone and run `flutter devices`. Pass the simulator's listed ID to `flutter run -d <simulator-id>`. A successful run shows the app name and two scan options. Use a physical Mac and iPhone for [Bluetooth verification](hardware-testing.md).
+Run the preview on macOS with `flutter run -d macos`. For iOS, open Simulator from Xcode, boot an iPhone and run `flutter devices`. Pass the simulator's listed ID to `flutter run -d <simulator-id>`. A successful run shows the app name and two scan options. The Connect action appears beside each result once scanning finishes. Use a physical Mac and iPhone for [Bluetooth verification](hardware-testing.md).
 
 Choose your own development team in Xcode when testing on a physical iPhone. Record device and signing checks separately from the simulator build in the [compatibility matrix](compatibility.md).
 

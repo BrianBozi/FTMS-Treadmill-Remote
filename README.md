@@ -4,13 +4,13 @@ A planned free, offline Bluetooth remote for treadmills and walking pads with co
 
 ## Project status
 
-The Flutter preview for macOS and iOS scans for nearby Bluetooth devices. Connections and motor controls are still in development. Physical Bluetooth verification is pending on both platforms. Android, Windows and Linux are planned for later phases.
+The Flutter preview for macOS and iOS scans for nearby Bluetooth devices and lets you connect to one selected device. Treadmill controls are still in development. Physical Bluetooth verification is pending on both platforms. Android, Windows and Linux are planned for later phases.
 
 Initial manual testing used nRF Connect on iOS with one treadmill advertised as `Linker`. That test confirmed FTMS control on the treadmill. Its retail model remains unidentified, and app compatibility will be verified separately for each treadmill and platform.
 
 ## Planned controls
 
-- Select and connect to a compatible treadmill.
+- Verify which controls the selected treadmill supports.
 - Start with a deliberate confirmation, stop with one action, and adjust speed within the verified device limits.
 - Show measured belt speed separately from the requested target and display speeds in MPH or KM/H.
 - Report when the connection drops or the belt state cannot be confirmed.
@@ -27,6 +27,8 @@ flutter run -d macos
 ```
 
 Choose **Scan for treadmills** to look for devices advertising FTMS. Allow Bluetooth access when prompted. If your treadmill is missing, choose **Scan all nearby devices**. This includes devices that omit FTMS from their advertisements. A scan lasts ten seconds and can be canceled. Seeing a name or FTMS advertisement alone does not confirm compatibility.
+
+After the scan finishes, choose **Connect** beside your device. A short ID helps distinguish devices with the same name. **Connected** confirms the Bluetooth link only. Choose **Disconnect** to close it. If the link drops, choose **Connect** again to reconnect manually. If the app cannot confirm disconnection, choose **Retry disconnect** before opening another link.
 
 ## Project documentation
 

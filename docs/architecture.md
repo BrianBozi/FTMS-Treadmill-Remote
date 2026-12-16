@@ -17,6 +17,8 @@ The [in-memory adapter](../test/support/in_memory_ble_transport.dart) replays sc
 
 [Treadmill discovery](../lib/core/ble/treadmill_discovery.dart) requests the FTMS service filter by default. An explicit broader scan removes that filter. Each scan merges partial advertisements by device ID and lists FTMS candidates first. The preview receives snapshots and typed failures without importing the plugin.
 
+The [Bluetooth transport](../lib/platform/universal_ble_transport.dart) reserves one session from the start of a connection attempt. It listens for device and adapter changes before connecting. An attempt has a 15-second deadline. On timeout the transport requests cancellation of the native link. A disconnect has a five-second deadline and requires evidence of closure. If cleanup remains unconfirmed, the same session stays reserved for a manual disconnect retry. A lost link releases its listeners and requires a new user selection. The preview exposes these link states while FTMS capability checks and control acquisition remain separate milestones.
+
 Flutter's architecture guide gives examples of keeping widget behavior separate from state and platform access. The module table above defines the split for this app. [Flutter app architecture guide](https://docs.flutter.dev/app-architecture/guide)
 
 ## Connection and command policy

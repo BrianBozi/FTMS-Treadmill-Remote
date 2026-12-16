@@ -28,9 +28,25 @@ abstract interface class BleScanner {
   Stream<BleAdvertisement> scan({String? serviceUuid});
 }
 
+enum BleConnectionFailure implements Exception {
+  timedOut,
+  permissionDenied,
+  poweredOff,
+  failed,
+}
+
+/// The native link may still be open. Keep this session for manual cleanup.
+final class BleDisconnectUnconfirmed implements Exception {
+  const BleDisconnectUnconfirmed(this.session);
+
+  final BleSession session;
+}
+
 abstract interface class BleTransport implements BleScanner {
   /// Opens the selected device. Throws [StateError] if a session is active.
   /// Throws [BleDeviceUnavailable] if the device is no longer reachable.
+  /// Other failures raise [BleConnectionFailure]. If canceling a timed-out
+  /// attempt cannot be confirmed, [BleDisconnectUnconfirmed] retains the link.
   Future<BleSession> connect(String deviceId);
 }
 
@@ -49,5 +65,6 @@ abstract interface class BleSession {
   Future<void> get disconnected;
 
   /// Safe to repeat, including after link loss or a subsequent connection.
+  /// Throws [BleDisconnectUnconfirmed] if closure cannot be verified.
   Future<void> disconnect();
 }

@@ -7,7 +7,7 @@ final class InMemoryBleTransport implements BleTransport {
   InMemoryBleTransport(this.advertisements);
 
   final List<BleAdvertisement> advertisements;
-  _Session? _session;
+  _InMemorySession? _session;
 
   /// Simulates link loss initiated outside the app.
   void dropConnection() => _session?.close();
@@ -27,12 +27,14 @@ final class InMemoryBleTransport implements BleTransport {
     if (!advertisements.any((device) => device.deviceId == deviceId)) {
       throw const BleDeviceUnavailable();
     }
-    return _session = _Session(deviceId);
+    final session = _InMemorySession(deviceId);
+    _session = session;
+    return session;
   }
 }
 
-final class _Session implements BleSession {
-  _Session(this.deviceId);
+final class _InMemorySession implements BleSession {
+  _InMemorySession(this.deviceId);
 
   @override
   final String deviceId;

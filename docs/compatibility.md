@@ -11,7 +11,7 @@ This matrix tracks app builds and physical Bluetooth checks separately. The `Lin
 | Linux | Planned, Phase 8 | Pending | Pending |
 | iOS nRF Connect with `Linker` | Existing third-party client | Owner observed FTMS and speed range | Owner observed Start, speed change and Stop |
 
-On December 15, 2026, the Phase 3.2 preview with `universal_ble` 3.5.0 passed macOS and iOS Simulator debug builds and signature checks using Flutter 3.50.2 outside the synced Documents folder. Both bundles contained the Bluetooth usage description. The signed macOS debug app had the Bluetooth device entitlement enabled. Physical iPhone deployment, development-team signing and live discovery on both platforms are pending. See the [build setup and signing notes](toolchain.md).
+On December 15, 2026, the Phase 3.3 preview with `universal_ble` 3.5.0 passed macOS and iOS Simulator debug builds and signature checks using Flutter 3.50.2 outside the synced Documents folder. Both bundles contained the Bluetooth usage description. The signed macOS debug app had the Bluetooth device entitlement enabled. Connection, timeout and link loss tests used simulated peripherals. Physical iPhone deployment, development-team signing and live Bluetooth checks on both platforms are pending. See the [build setup and signing notes](toolchain.md).
 
 The [Flutter platform guides](https://docs.flutter.dev/platform-integration) document build-host requirements. Use a Mac for iOS and macOS, Windows for Windows, and Linux for Linux. The [toolchain notes](toolchain.md) record the Apple host checks for this project. The [platform research](platform-research.md) records documented plugin support and limits.
 
