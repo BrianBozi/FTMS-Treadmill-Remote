@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/ble/ble_transport.dart';
 import '../core/ble/treadmill_capabilities.dart';
+import '../core/ble/treadmill_monitor.dart';
+import '../core/ftms/ftms_machine_status.dart';
 import '../core/ftms/ftms_speed_policy.dart';
 import '../core/ftms/ftms_uuids.dart';
 
@@ -14,29 +18,58 @@ class TreadmillDetails extends StatefulWidget {
   State<TreadmillDetails> createState() => _TreadmillDetailsState();
 }
 
-class _TreadmillDetailsState extends State<TreadmillDetails> {
-  late final _discovery = discoverTreadmillCapabilities(widget.session);
+class _TreadmillDetailsState extends State<TreadmillDetails>
+    with AutomaticKeepAliveClientMixin {
+  late final _discovery = _startMonitor();
+  TreadmillMonitor? _monitor;
+
+  // Scrolling the details out of view must not restart subscriptions.
+  @override
+  bool get wantKeepAlive => true;
+
+  Future<TreadmillMonitor> _startMonitor() async {
+    final capabilities = await discoverTreadmillCapabilities(widget.session);
+    if (!mounted) throw GattFailure.disconnected;
+    final monitor = TreadmillMonitor(
+      widget.session,
+      capabilities,
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+    _monitor = monitor;
+    unawaited(monitor.start());
+    return monitor;
+  }
+
+  @override
+  void dispose() {
+    unawaited(_monitor?.close());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<TreadmillCapabilities>(
+    super.build(context);
+    return FutureBuilder<TreadmillMonitor>(
       future: _discovery,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Text(_discoveryError(snapshot.error));
         }
-        final capabilities = snapshot.data;
-        if (capabilities == null) return const Text('Checking FTMS support…');
-        return _CapabilitySummary(capabilities);
+        final monitor = snapshot.data;
+        if (monitor == null) return const Text('Checking FTMS support…');
+        return _CapabilitySummary(monitor);
       },
     );
   }
 }
 
 class _CapabilitySummary extends StatelessWidget {
-  const _CapabilitySummary(this.capabilities);
+  const _CapabilitySummary(this.monitor);
 
-  final TreadmillCapabilities capabilities;
+  final TreadmillMonitor monitor;
+  TreadmillCapabilities get capabilities => monitor.capabilities;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +85,9 @@ class _CapabilitySummary extends StatelessWidget {
       children: [
         const Divider(height: 32),
         Text(heading, style: Theme.of(context).textTheme.titleMedium),
+        if (profile == TreadmillProfile.telemetryOnly ||
+            profile == TreadmillProfile.controlPoint)
+          ..._liveDetails(),
         if (profile != TreadmillProfile.noFtms) ...[
           _detail(
             'Speed targeting',
@@ -70,6 +106,47 @@ class _CapabilitySummary extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  List<Widget> _liveDetails() {
+    final speed = monitor.lastSpeedHundredthsKmh;
+    final status = monitor.lastStatus;
+    final response = monitor.lastResponse;
+    final indicationsActive = monitor.controlPoint == SubscriptionStatus.active;
+    return [
+      _detail('Treadmill data', _subscriptionLabel(monitor.treadmillData)),
+      if (monitor.treadmillData == SubscriptionStatus.active)
+        _detail(
+          'Last measured speed',
+          speed == null ? 'Awaiting speed' : '${_formatSpeed(speed)} km/h',
+        ),
+      _detail('Machine status', _subscriptionLabel(monitor.machineStatus)),
+      if (status != null) _detail('Last event', _eventLabel(status)),
+      _detail(
+        'Control point',
+        indicationsActive
+            ? 'Indications confirmed'
+            : _subscriptionLabel(monitor.controlPoint),
+      ),
+      if (indicationsActive)
+        _detail(
+          'Write mode',
+          capabilities.controlWriteMode == GattWriteMode.withResponse
+              ? 'With response'
+              : 'Without response',
+        ),
+      if (response != null)
+        _detail(
+          'Last FTMS reply',
+          'Opcode ${response.requestOpcode}, result ${response.resultCode}',
+        ),
+      if (monitor.hasInvalidPacket(FtmsUuids.treadmillData))
+        const Text('Invalid treadmill data packet.'),
+      if (monitor.hasInvalidPacket(FtmsUuids.machineStatus))
+        const Text('Invalid machine status packet.'),
+      if (monitor.hasInvalidPacket(FtmsUuids.controlPoint))
+        const Text('Invalid control point response.'),
+    ];
   }
 
   List<Widget> _speedDetails() {
@@ -147,6 +224,27 @@ class _CapabilitySummary extends StatelessWidget {
     );
   }
 }
+
+String _subscriptionLabel(SubscriptionStatus status) => switch (status) {
+  SubscriptionStatus.unavailable => 'Not supported',
+  SubscriptionStatus.pending => 'Subscribing…',
+  SubscriptionStatus.active => 'Notifications active',
+  SubscriptionStatus.unconfirmed => 'Indications unconfirmed',
+  SubscriptionStatus.timedOut => 'Subscription timed out',
+  SubscriptionStatus.failed => 'Subscription failed',
+};
+
+String _eventLabel(FtmsMachineStatus status) => switch (status.event) {
+  FtmsMachineStatusEvent.reset => 'Reset',
+  FtmsMachineStatusEvent.stoppedByUser => 'User stop reported',
+  FtmsMachineStatusEvent.pausedByUser => 'User pause reported',
+  FtmsMachineStatusEvent.stoppedBySafetyKey => 'Safety key stop reported',
+  FtmsMachineStatusEvent.startedOrResumed => 'Start or resume reported',
+  FtmsMachineStatusEvent.targetSpeedChanged =>
+    'Target set to ${_formatSpeed(status.targetSpeedHundredthsKmh!)} km/h',
+  FtmsMachineStatusEvent.controlPermissionLost => 'Control permission lost',
+  FtmsMachineStatusEvent.unknown => 'Unknown status (${status.opcode})',
+};
 
 String _formatSpeed(int hundredthsKmh) => speedForDisplay(
   hundredthsKmh,

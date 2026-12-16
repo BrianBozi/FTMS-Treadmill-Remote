@@ -38,17 +38,25 @@ final class TreadmillCapabilities {
   Set<GattProperty> propertiesOf(String uuid) =>
       characteristics?[uuid] ?? const {};
 
+  GattWriteMode? get controlWriteMode {
+    final control = propertiesOf(FtmsUuids.controlPoint);
+    if (!control.contains(GattProperty.indicate)) return null;
+    if (control.contains(GattProperty.writeWithResponse)) {
+      return GattWriteMode.withResponse;
+    }
+    if (control.contains(GattProperty.writeWithoutResponse)) {
+      return GattWriteMode.withoutResponse;
+    }
+    return null;
+  }
+
   TreadmillProfile get profile {
     if (characteristics == null) return TreadmillProfile.noFtms;
     if (!propertiesOf(FtmsUuids.treadmillData).contains(GattProperty.notify)) {
       return TreadmillProfile.noTreadmillData;
     }
 
-    final control = propertiesOf(FtmsUuids.controlPoint);
-    final writable =
-        control.contains(GattProperty.writeWithResponse) ||
-        control.contains(GattProperty.writeWithoutResponse);
-    if (!writable || !control.contains(GattProperty.indicate)) {
+    if (controlWriteMode == null) {
       return TreadmillProfile.telemetryOnly;
     }
     return TreadmillProfile.controlPoint;

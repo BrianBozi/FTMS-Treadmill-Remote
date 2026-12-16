@@ -93,6 +93,7 @@ final class _PeripheralSession implements BleSession {
   late final StreamSubscription<bool> _linkChanges;
   late final StreamSubscription<AvailabilityState> _adapterChanges;
   final _disconnected = Completer<void>();
+  final _services = <String, GattCharacteristics>{};
   Future<void>? _pendingDisconnect;
   bool get isClosed => _disconnected.isCompleted;
 
@@ -101,6 +102,7 @@ final class _PeripheralSession implements BleSession {
 
   @override
   Future<GattCharacteristics?> discoverService(String serviceUuid) async {
+    _services.remove(serviceUuid);
     final services = await _discoverFreshServices();
     final matches = services
         .where((service) => service.uuid == serviceUuid)
@@ -115,7 +117,11 @@ final class _PeripheralSession implements BleSession {
       if (properties.containsKey(uuid)) throw GattFailure.ambiguous;
       properties[uuid] = _supportedProperties(characteristic);
     }
-    return Map.unmodifiable(properties);
+    final characteristics = Map<String, Set<GattProperty>>.unmodifiable(
+      properties,
+    );
+    _services[serviceUuid] = characteristics;
+    return characteristics;
   }
 
   // The plugin shares in-flight discoveries by device ID across connections.
@@ -156,6 +162,102 @@ final class _PeripheralSession implements BleSession {
     );
   }
 
+  final _listeners = <(String, String), StreamSubscription<Uint8List>>{};
+  final _confirmedIndications = <(String, String)>{};
+
+  @override
+  Future<CancelGattSubscription> subscribe(
+    String serviceUuid,
+    String characteristicUuid, {
+    required GattUpdateMode mode,
+    required void Function(Uint8List) onValue,
+  }) async {
+    _requireOpenSession();
+    final key = (serviceUuid, characteristicUuid);
+    if (_listeners.containsKey(key)) throw GattFailure.subscriptionFailed;
+    if (mode == GattUpdateMode.indication) {
+      // Core Bluetooth chooses notifications when both properties are present.
+      final properties = _services[serviceUuid]?[characteristicUuid];
+      if (properties == null ||
+          !properties.contains(GattProperty.indicate) ||
+          properties.contains(GattProperty.notify)) {
+        throw GattFailure.indicationsUnconfirmed;
+      }
+    }
+
+    final listener = UniversalBle.characteristicValueStream(
+      deviceId,
+      characteristicUuid,
+      serviceId: serviceUuid,
+    ).listen(onValue);
+    _listeners[key] = listener;
+    final enable = switch (mode) {
+      GattUpdateMode.notification => UniversalBle.subscribeNotifications,
+      GattUpdateMode.indication => UniversalBle.subscribeIndications,
+    };
+    try {
+      await _whileConnected(
+        () => enable(
+          deviceId,
+          serviceUuid,
+          characteristicUuid,
+          timeout: _gattTimeout,
+        ),
+        GattFailure.subscriptionFailed,
+      );
+      if (mode == GattUpdateMode.indication) _confirmedIndications.add(key);
+    } catch (_) {
+      _listeners.remove(key);
+      await listener.cancel();
+      rethrow;
+    }
+
+    return () async {
+      if (_listeners[key] != listener) return;
+      _confirmedIndications.remove(key);
+      _listeners.remove(key);
+      await listener.cancel();
+      if (isClosed || _pendingDisconnect != null) return;
+      await _whileConnected(
+        () => UniversalBle.unsubscribe(
+          deviceId,
+          serviceUuid,
+          characteristicUuid,
+          timeout: _gattTimeout,
+        ),
+        GattFailure.subscriptionFailed,
+      );
+    };
+  }
+
+  @override
+  Future<void> writeCharacteristic(
+    String serviceUuid,
+    String characteristicUuid,
+    Uint8List value, {
+    required GattWriteMode mode,
+  }) async {
+    _requireOpenSession();
+    if (!_confirmedIndications.contains((serviceUuid, characteristicUuid))) {
+      throw GattFailure.indicationsRequired;
+    }
+    final properties = _services[serviceUuid]?[characteristicUuid];
+    if (properties?.contains(mode.requiredProperty) != true) {
+      throw GattFailure.writeFailed;
+    }
+    await _whileConnected(
+      () => UniversalBle.write(
+        deviceId,
+        serviceUuid,
+        characteristicUuid,
+        value,
+        withoutResponse: mode == GattWriteMode.withoutResponse,
+        timeout: _gattTimeout,
+      ),
+      GattFailure.writeFailed,
+    );
+  }
+
   static const _gattTimeout = Duration(seconds: 10);
 
   void _requireOpenSession() {
@@ -190,6 +292,12 @@ final class _PeripheralSession implements BleSession {
 
   void markClosed() {
     if (_disconnected.isCompleted) return;
+    for (final listener in _listeners.values) {
+      unawaited(listener.cancel());
+    }
+    _listeners.clear();
+    _confirmedIndications.clear();
+    _services.clear();
     unawaited(_linkChanges.cancel());
     unawaited(_adapterChanges.cancel());
     _disconnected.complete();

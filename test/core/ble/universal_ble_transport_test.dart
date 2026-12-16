@@ -3,15 +3,81 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ftms_treadmill_remote/core/ble/ble_transport.dart';
+import 'package:ftms_treadmill_remote/core/ble/treadmill_capabilities.dart';
+import 'package:ftms_treadmill_remote/core/ble/treadmill_monitor.dart';
 import 'package:ftms_treadmill_remote/core/ftms/ftms_uuids.dart';
 import 'package:ftms_treadmill_remote/platform/universal_ble_transport.dart';
 import 'package:universal_ble/universal_ble.dart';
 
+List<BleService> _treadmillServices() => [
+  BleService('1826', [
+    BleCharacteristic('2ACD', [CharacteristicProperty.notify], []),
+    BleCharacteristic('2AD9', [
+      CharacteristicProperty.indicate,
+      CharacteristicProperty.write,
+      CharacteristicProperty.writeWithoutResponse,
+    ], []),
+  ]),
+];
+
 class _ConnectionRadio extends UniversalBlePlatform {
+  UniversalBleErrorCode? indicationFailure;
+  UniversalBleErrorCode? writeFailure;
   final links = <String, BleConnectionState>{};
   Future<List<BleService>>? pendingDiscovery;
   List<BleService> services = [];
   final readResult = Completer<Uint8List>();
+  final subscriptionChanges = <BleInputProperty>[];
+  final writes = <BleOutputProperty>[];
+  Completer<void>? confirmation;
+
+  @override
+  Future<void> writeValue(
+    String deviceId,
+    String service,
+    String characteristic,
+    Uint8List value,
+    BleOutputProperty mode,
+  ) async {
+    writes.add(mode);
+    if (writeFailure case final code?) {
+      throw UniversalBleException(code: code, message: 'Write failed');
+    }
+  }
+
+  @override
+  Future<void> setNotifiable(
+    String deviceId,
+    String service,
+    String characteristic,
+    BleInputProperty mode,
+  ) async {
+    subscriptionChanges.add(mode);
+    if (mode == BleInputProperty.indication && indicationFailure != null) {
+      throw UniversalBleException(
+        code: indicationFailure!,
+        message: 'Indication failed',
+      );
+    }
+    if (mode == BleInputProperty.indication) await confirmation?.future;
+    if (mode == BleInputProperty.notification) {
+      updateCharacteristicValue(
+        deviceId,
+        characteristic,
+        Uint8List(0),
+        null,
+        serviceId: '180D',
+      );
+      updateCharacteristicValue(
+        deviceId,
+        characteristic,
+        Uint8List.fromList([0, 0, 0xa0, 0]),
+        null,
+        serviceId: service,
+      );
+    }
+  }
+
   bool keepConnectionPending = false;
   bool ignoreDisconnectRequests = false;
   int disconnectCount = 0;
@@ -79,6 +145,179 @@ void main() {
     UniversalBle.setInstance(radio);
     transport = UniversalBleTransport();
   });
+
+  for (final (code, expectedStatus) in [
+    (UniversalBleErrorCode.operationTimeout, SubscriptionStatus.timedOut),
+    (UniversalBleErrorCode.failed, SubscriptionStatus.failed),
+  ]) {
+    test(
+      'failed indication setup ($code) keeps data but blocks control',
+      () async {
+        radio.services = _treadmillServices();
+        radio.indicationFailure = code;
+        final session = await transport.connect('pad');
+        final monitor = TreadmillMonitor(
+          session,
+          await discoverTreadmillCapabilities(session),
+        );
+        await monitor.start();
+        expect(monitor.controlPoint, expectedStatus);
+        expect(monitor.lastSpeedHundredthsKmh, 160);
+        await expectLater(
+          monitor.writeControlPoint(Uint8List(1)),
+          throwsA(GattFailure.indicationsRequired),
+        );
+        expect(radio.writes, isEmpty);
+        await session.disconnect();
+      },
+    );
+  }
+
+  test('an ambiguous write timeout never resends in the other mode', () async {
+    radio.services = _treadmillServices();
+    radio.writeFailure = UniversalBleErrorCode.operationTimeout;
+    final session = await transport.connect('pad');
+    final monitor = TreadmillMonitor(
+      session,
+      await discoverTreadmillCapabilities(session),
+    );
+    await monitor.start();
+    await expectLater(
+      monitor.writeControlPoint(Uint8List(1)),
+      throwsA(GattFailure.timedOut),
+    );
+    expect(radio.writes, [BleOutputProperty.withResponse]);
+    expect(monitor.lastResponse, isNull);
+    await session.disconnect();
+  });
+
+  test(
+    'a dual-mode control point cannot prove an indication on Apple',
+    () async {
+      final session = await transport.connect('pad');
+      radio.services = [
+        BleService('1826', [
+          BleCharacteristic('2AD9', [
+            CharacteristicProperty.indicate,
+            CharacteristicProperty.notify,
+            CharacteristicProperty.write,
+          ], []),
+        ]),
+      ];
+      await session.discoverService(FtmsUuids.service);
+      await expectLater(
+        session.subscribe(
+          FtmsUuids.service,
+          FtmsUuids.controlPoint,
+          mode: GattUpdateMode.indication,
+          onValue: (_) {},
+        ),
+        throwsA(GattFailure.indicationsUnconfirmed),
+      );
+      expect(radio.subscriptionChanges, isEmpty);
+      await session.disconnect();
+    },
+  );
+
+  test('rejects a write mode missing from the discovered properties', () async {
+    final session = await transport.connect('pad');
+    radio.services = [
+      BleService('1826', [
+        BleCharacteristic('2AD9', [
+          CharacteristicProperty.indicate,
+          CharacteristicProperty.writeWithoutResponse,
+        ], []),
+      ]),
+    ];
+    await session.discoverService(FtmsUuids.service);
+    final cancel = await session.subscribe(
+      FtmsUuids.service,
+      FtmsUuids.controlPoint,
+      mode: GattUpdateMode.indication,
+      onValue: (_) {},
+    );
+    await expectLater(
+      session.writeCharacteristic(
+        FtmsUuids.service,
+        FtmsUuids.controlPoint,
+        Uint8List(1),
+        mode: GattWriteMode.withResponse,
+      ),
+      throwsA(GattFailure.writeFailed),
+    );
+    expect(radio.writes, isEmpty);
+    await cancel();
+    await session.disconnect();
+  });
+
+  for (final mode in GattWriteMode.values) {
+    test(
+      'writes using $mode only after the indication subscription completes',
+      () async {
+        final session = await transport.connect('pad');
+        final confirmation = Completer<void>();
+        radio.services = [
+          BleService('1826', [
+            BleCharacteristic('2AD9', [
+              CharacteristicProperty.indicate,
+              CharacteristicProperty.write,
+              CharacteristicProperty.writeWithoutResponse,
+            ], []),
+          ]),
+        ];
+        await session.discoverService(FtmsUuids.service);
+        radio.confirmation = confirmation;
+        final subscription = session.subscribe(
+          FtmsUuids.service,
+          FtmsUuids.controlPoint,
+          mode: GattUpdateMode.indication,
+          onValue: (_) {},
+        );
+        Future<void> write() => session.writeCharacteristic(
+          FtmsUuids.service,
+          FtmsUuids.controlPoint,
+          Uint8List.fromList([0]),
+          mode: mode,
+        );
+
+        await expectLater(write(), throwsA(GattFailure.indicationsRequired));
+        confirmation.complete();
+        final cancel = await subscription;
+        await write();
+        expect(radio.writes, [
+          mode == GattWriteMode.withResponse
+              ? BleOutputProperty.withResponse
+              : BleOutputProperty.withoutResponse,
+        ]);
+        await cancel();
+        await expectLater(write(), throwsA(GattFailure.indicationsRequired));
+        await session.disconnect();
+      },
+    );
+  }
+
+  test(
+    'listens before enabling service-scoped updates and cancels once',
+    () async {
+      final session = await transport.connect('pad');
+      final packets = <Uint8List>[];
+      final cancel = await session.subscribe(
+        FtmsUuids.service,
+        FtmsUuids.treadmillData,
+        mode: GattUpdateMode.notification,
+        onValue: packets.add,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(packets.single, [0, 0, 0xa0, 0]);
+      await cancel();
+      await cancel();
+      expect(radio.subscriptionChanges, [
+        BleInputProperty.notification,
+        BleInputProperty.disabled,
+      ]);
+      await session.disconnect();
+    },
+  );
 
   test(
     'reconnecting while discovery is pending obtains a fresh service list',

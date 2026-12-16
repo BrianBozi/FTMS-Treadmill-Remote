@@ -65,7 +65,23 @@ enum GattFailure implements Exception {
   timedOut,
   discoveryFailed,
   readFailed,
+  subscriptionFailed,
+  indicationsRequired,
+  indicationsUnconfirmed,
+  writeFailed,
 }
+
+enum GattWriteMode {
+  withResponse(GattProperty.writeWithResponse),
+  withoutResponse(GattProperty.writeWithoutResponse);
+
+  const GattWriteMode(this.requiredProperty);
+  final GattProperty requiredProperty;
+}
+
+enum GattUpdateMode { notification, indication }
+
+typedef CancelGattSubscription = Future<void> Function();
 
 enum GattProperty {
   read,
@@ -89,6 +105,24 @@ abstract interface class BleSession {
     String serviceUuid,
     String characteristicUuid,
   );
+
+  /// Listens before enabling updates. Completion confirms the platform request.
+  /// The returned cancellation function is scoped to this session.
+  Future<CancelGattSubscription> subscribe(
+    String serviceUuid,
+    String characteristicUuid, {
+    required GattUpdateMode mode,
+    required void Function(Uint8List) onValue,
+  });
+
+  /// Requires a supported mode and confirmed indications on this characteristic.
+  /// Completion covers the GATT write only. A separate FTMS response may follow.
+  Future<void> writeCharacteristic(
+    String serviceUuid,
+    String characteristicUuid,
+    Uint8List value, {
+    required GattWriteMode mode,
+  });
 
   /// Completes on either local disconnect or link loss.
   Future<void> get disconnected;

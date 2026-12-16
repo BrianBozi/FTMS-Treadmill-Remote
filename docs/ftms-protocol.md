@@ -19,11 +19,17 @@ The [feature decoder](../lib/core/ftms/ftms_features.dart) reads exactly eight b
 
 The preview looks for Notify on Treadmill Data. It classifies a treadmill as telemetry-only unless the control point offers Indicate and at least one write mode. To report speed targeting, the preview also requires the target speed bit and a range that passes the speed policy. Subscription confirmation and control permission are separate checks. The feature packets in the tests are synthetic. The owner recorded the speed range separately.
 
+## Subscriptions
+
+The preview listens for notifications on `2ACD` and, where available, `2ADA`. A target change on `2ADA` never replaces a speed measured on `2ACD`. A packet without speed preserves the previous measurement. An explicit zero replaces it.
+
+The adapter waits for the platform to confirm indications on `2AD9` before allowing writes. When a characteristic offers both Notify and Indicate, [Core Bluetooth enables notifications only](https://developer.apple.com/documentation/corebluetooth/cbperipheral/setnotifyvalue%28_%3Afor%3A%29). The Apple preview reports **Indications unconfirmed** for that combination and blocks writes.
+
 ## Commands and confirmation
 
 Standard FTMS uses Write With Response and Indicate on the control point. The test treadmill reportedly exposes Write Without Response and Indicate. Select the advertised mode before sending. Prefer Write With Response where supported and accept Write Without Response when it is the only advertised write mode and indications are available. Confirm subscription before requesting control. [Bluetooth SIG control-point characteristic test](https://files.bluetooth.com/wp-content/uploads/dlm_uploads/2024/10/FTMS.TS_.p6.pdf#page=16)
 
-At the Attribute Protocol (ATT) layer, a write with response uses a request and response. A write without response uses a command the peripheral does not acknowledge. A control-point indication is a separate exchange with its own ATT confirmation. See the write and indication procedures in the [Bluetooth Core GATT specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core_v7.0/out/en/host/genericattribute-profile-gatt--specification.html).
+At the Attribute Protocol (ATT) layer, a write with response uses a request and response. A write without response uses a command the peripheral does not acknowledge. A control-point indication is a separate exchange with its own ATT confirmation. The adapter never retries a timed-out write in either mode because the peripheral may have received it. See the write and indication procedures in the [Bluetooth Core GATT specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core_v7.0/out/en/host/genericattribute-profile-gatt--specification.html).
 
 A response starts with `80`, then the request opcode and result code. `01` is success. The controller matches the response to its pending procedure on the same session. A BLE write result reports transport-level handling. An FTMS response reports the procedure outcome. Fresh treadmill data and machine status provide separate evidence of belt motion. The profile defines distinct error cases for control denied, a procedure already in progress, an unconfigured indication subscription and a procedure timeout. [Bluetooth SIG request-control test](https://files.bluetooth.com/wp-content/uploads/dlm_uploads/2024/10/FTMS.TS_.p6.pdf#page=52) · [Bluetooth SIG profile error-handling tests](https://files.bluetooth.com/wp-content/uploads/dlm_uploads/2024/10/FTMP.TS_.p7.pdf#page=77)
 

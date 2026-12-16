@@ -4,7 +4,7 @@ A planned free, offline Bluetooth remote for treadmills and walking pads with co
 
 ## Project status
 
-The Flutter preview for macOS and iOS scans for nearby Bluetooth devices, connects to the selected device and reads its FTMS capabilities. Treadmill controls are still in development. Physical Bluetooth verification is pending on both platforms. Android, Windows and Linux are planned for later phases.
+The Flutter preview for macOS and iOS scans for nearby Bluetooth devices, connects to the selected device and listens for speed and machine status updates. It sends no treadmill commands. Physical Bluetooth verification is pending on both platforms. Android, Windows and Linux are planned for later phases.
 
 Initial manual testing used nRF Connect on iOS with one treadmill advertised as `Linker`. That test confirmed FTMS control on the treadmill. Its retail model remains unidentified, and app compatibility will be verified separately for each treadmill and platform.
 
@@ -30,7 +30,9 @@ Choose **Scan for treadmills** to look for devices advertising FTMS. Allow Bluet
 
 After the scan finishes, choose **Connect** beside your device. A short ID helps distinguish devices with the same name. **Connected** confirms the Bluetooth link only.
 
-The preview then checks for FTMS, treadmill notifications and a control point. When available, it shows the reported speed range, increment, feature flags and characteristic properties. If the maximum falls between whole steps, the preview also shows the highest whole step. These checks are read-only. The app sends no treadmill commands.
+The preview checks for FTMS and shows the reported speed range, increment, feature flags and characteristic properties when available. If the maximum falls between whole steps, the preview also shows the highest whole step.
+
+Each subscription has its own status. **Last measured speed** shows the latest sample received on this connection. It may be stale. A target speed reported under **Last event** leaves that measurement unchanged. **Indications confirmed** means the app has subscribed to control point replies. The preview never requests control.
 
 Choose **Disconnect** to close the link. If the link drops, choose **Connect** again to reconnect manually. If the app cannot confirm disconnection, choose **Retry disconnect** before opening another link.
 

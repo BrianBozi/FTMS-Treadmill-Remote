@@ -167,7 +167,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'This preview reads treadmill capabilities. Treadmill controls are unavailable.',
+          'This preview reads treadmill capabilities and listens for updates. Treadmill controls are unavailable.',
         ),
         const SizedBox(height: 20),
         if (_notice case final notice?) Text(notice),

@@ -25,7 +25,13 @@ Flutter's architecture guide gives examples of keeping widget behavior separate 
 
 After connection, [capability discovery](../lib/core/ble/treadmill_capabilities.dart) inspects the FTMS service on that session. An omitted service in the scan does not prevent discovery. The adapter rejects ambiguous UUIDs, applies a ten-second timeout to each native discovery or read and discards results after disconnect. On a rapid reconnect, it waits for any outstanding discovery for that device to finish before requesting a fresh service list.
 
-The feature and range reads are independent. A missing, unreadable or malformed value leaves the other result visible. The [preview](../lib/app/treadmill_details.dart) reports properties and decoded values separately from subscription confirmation, control acquisition and motion evidence. Those later checks remain pending.
+The feature and range reads are independent. A missing, unreadable or malformed value leaves the other result visible. The [preview](../lib/app/treadmill_details.dart) reports properties and decoded values separately from subscription results.
+
+### Session subscriptions
+
+The [treadmill monitor](../lib/core/ble/treadmill_monitor.dart) subscribes to Treadmill Data, then Machine Status and control point replies where supported. Each subscription tracks its own progress and packet errors. A failed control point subscription leaves working telemetry available. Closing the monitor clears its readings immediately and releases listeners, including any whose setup was still pending.
+
+The adapter attaches each listener before enabling updates so it can receive the first packet during setup. A write requires confirmed indications on the same session and characteristic plus a supported [write mode](ftms-protocol.md#commands-and-confirmation). Only simulated tests exercise this path. The preview never requests control or issues motion commands.
 
 ## Connection and command policy
 

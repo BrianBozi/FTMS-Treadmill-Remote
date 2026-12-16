@@ -22,6 +22,45 @@ Future<void> _tapConnect(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'preview subscribes and separates measured speed from status without writes',
+    (tester) async {
+      const service = InMemoryService({
+        FtmsUuids.treadmillData: {GattProperty.notify},
+        FtmsUuids.machineStatus: {GattProperty.notify},
+        FtmsUuids.controlPoint: {
+          GattProperty.writeWithoutResponse,
+          GattProperty.indicate,
+        },
+      });
+      final transport = InMemoryBleTransport(
+        [BleAdvertisement(deviceId: 'pad')],
+        servicesByDevice: const {
+          'pad': {FtmsUuids.service: service},
+        },
+      );
+      await _scanAllDevices(tester, transport);
+      await _tapConnect(tester);
+      expect(find.text('Indications confirmed'), findsOneWidget);
+      expect(find.text('Awaiting speed'), findsOneWidget);
+
+      transport.emit(FtmsUuids.service, FtmsUuids.treadmillData, [
+        0,
+        0,
+        0xc0,
+        0,
+      ]);
+      transport.emit(FtmsUuids.service, FtmsUuids.machineStatus, [5, 0xa0, 0]);
+      await tester.pumpAndSettle();
+      expect(find.text('1.92 km/h'), findsOneWidget);
+      expect(find.text('Target set to 1.60 km/h'), findsOneWidget);
+      expect(transport.writes, isEmpty);
+      await tester.tap(find.text('Disconnect'));
+      await tester.pumpAndSettle();
+      expect(find.text('1.92 km/h'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'a telemetry-only device can report average speed without target support',
     (tester) async {
       const treadmill = InMemoryService(

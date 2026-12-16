@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:ftms_treadmill_remote/core/ble/ble_transport.dart';
 
+typedef SimulatedWrite = ({GattWriteMode mode, Uint8List value});
+
 class InMemoryService {
   const InMemoryService(this.characteristics, {this.values = const {}});
 
@@ -17,7 +19,14 @@ final class InMemoryBleTransport implements BleTransport {
   final Map<String, Map<String, InMemoryService>> servicesByDevice;
 
   final List<BleAdvertisement> advertisements;
+  final writes = <SimulatedWrite>[];
   _InMemorySession? _session;
+
+  void emit(String serviceUuid, String characteristicUuid, List<int> bytes) {
+    _session?.listeners[(serviceUuid, characteristicUuid)]?.call(
+      Uint8List.fromList(bytes),
+    );
+  }
 
   /// Simulates link loss initiated outside the app.
   void dropConnection() => _session?.close();
@@ -40,6 +49,7 @@ final class InMemoryBleTransport implements BleTransport {
     final session = _InMemorySession(
       deviceId,
       servicesByDevice[deviceId] ?? const {},
+      writes,
     );
     _session = session;
     return session;
@@ -47,7 +57,8 @@ final class InMemoryBleTransport implements BleTransport {
 }
 
 final class _InMemorySession implements BleSession {
-  _InMemorySession(this.deviceId, this.services);
+  _InMemorySession(this.deviceId, this.services, this.writes);
+  final List<SimulatedWrite> writes;
 
   final Map<String, InMemoryService> services;
 
@@ -71,6 +82,59 @@ final class _InMemorySession implements BleSession {
   @override
   final String deviceId;
 
+  final listeners = <(String, String), void Function(Uint8List)>{};
+  final _confirmedIndications = <(String, String)>{};
+
+  @override
+  Future<CancelGattSubscription> subscribe(
+    String serviceUuid,
+    String characteristicUuid, {
+    required GattUpdateMode mode,
+    required void Function(Uint8List) onValue,
+  }) async {
+    if (!isOpen) throw GattFailure.disconnected;
+    final key = (serviceUuid, characteristicUuid);
+    final properties =
+        services[serviceUuid]?.characteristics[characteristicUuid];
+    final requiredProperty = mode == GattUpdateMode.notification
+        ? GattProperty.notify
+        : GattProperty.indicate;
+    if (mode == GattUpdateMode.indication &&
+        properties?.contains(GattProperty.notify) == true) {
+      throw GattFailure.indicationsUnconfirmed;
+    }
+    if (listeners.containsKey(key) ||
+        properties?.contains(requiredProperty) != true) {
+      throw GattFailure.subscriptionFailed;
+    }
+    listeners[key] = onValue;
+    if (mode == GattUpdateMode.indication) _confirmedIndications.add(key);
+    return () async {
+      if (listeners[key] != onValue) return;
+      listeners.remove(key);
+      _confirmedIndications.remove(key);
+    };
+  }
+
+  @override
+  Future<void> writeCharacteristic(
+    String serviceUuid,
+    String characteristicUuid,
+    Uint8List value, {
+    required GattWriteMode mode,
+  }) async {
+    if (!isOpen) throw GattFailure.disconnected;
+    if (!_confirmedIndications.contains((serviceUuid, characteristicUuid))) {
+      throw GattFailure.indicationsRequired;
+    }
+    final properties =
+        services[serviceUuid]?.characteristics[characteristicUuid];
+    if (properties?.contains(mode.requiredProperty) != true) {
+      throw GattFailure.writeFailed;
+    }
+    writes.add((mode: mode, value: Uint8List.fromList(value)));
+  }
+
   final _closed = Completer<void>();
 
   bool get isOpen => !_closed.isCompleted;
@@ -79,6 +143,8 @@ final class _InMemorySession implements BleSession {
   Future<void> get disconnected => _closed.future;
 
   void close() {
+    listeners.clear();
+    _confirmedIndications.clear();
     if (isOpen) _closed.complete();
   }
 
