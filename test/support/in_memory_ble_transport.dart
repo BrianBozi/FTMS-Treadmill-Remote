@@ -6,8 +6,13 @@ import 'package:ftms_treadmill_remote/core/ble/ble_transport.dart';
 typedef SimulatedWrite = ({GattWriteMode mode, Uint8List value});
 
 class InMemoryService {
-  const InMemoryService(this.characteristics, {this.values = const {}});
+  const InMemoryService(
+    this.characteristics, {
+    this.values = const {},
+    this.discoveryFailure,
+  });
 
+  final GattFailure? discoveryFailure;
   final GattCharacteristics characteristics;
   final Map<String, List<int>> values;
 }
@@ -65,7 +70,9 @@ final class _InMemorySession implements BleSession {
   @override
   Future<GattCharacteristics?> discoverService(String serviceUuid) async {
     if (!isOpen) throw GattFailure.disconnected;
-    return services[serviceUuid]?.characteristics;
+    final service = services[serviceUuid];
+    if (service?.discoveryFailure case final failure?) throw failure;
+    return service?.characteristics;
   }
 
   @override

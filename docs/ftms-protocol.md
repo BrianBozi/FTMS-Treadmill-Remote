@@ -17,7 +17,7 @@ The Dart decoders accept one characteristic value at a time. Invalid frames thro
 
 The [feature decoder](../lib/core/ftms/ftms_features.dart) reads exactly eight bytes from `2ACC`. The first little-endian 32-bit field describes machine features. Bit 0 indicates average speed reporting. The second field describes target settings. Its bit 0 indicates speed targeting. The preview preserves both fields in hexadecimal. See the [Fitness Machine Service specification, §4.3.1](https://www.bluetooth.com/specifications/specs/fitness-machine-service-1-0-1/) and the [Bluetooth SIG target speed test](https://files.bluetooth.com/wp-content/uploads/dlm_uploads/2024/10/FTMS.TS_.p6.pdf#page=53).
 
-The preview looks for Notify on Treadmill Data. It classifies a treadmill as telemetry-only unless the control point offers Indicate and at least one write mode. To report speed targeting, the preview also requires the target speed bit and a range that passes the speed policy. Subscription confirmation and control permission are separate checks. The feature packets in the tests are synthetic. The owner recorded the speed range separately.
+The preview looks for Notify on Treadmill Data. It classifies a treadmill as telemetry-only unless the control point offers Indicate and at least one write mode. To report speed targeting, the preview also requires the target speed bit and a range that passes the speed policy. Subscription confirmation and control permission are separate checks. The [Mac report](hardware-testing.md#phase-36-physical-results) records the feature fields and speed range. The flags on each Treadmill Data notification are independent of those feature fields.
 
 ## Subscriptions
 
@@ -45,6 +45,12 @@ These are the owner's nRF Connect observations from the [project plan](../PROJEC
 | Stop | `0801` | `800801` |
 
 The owner observed Start, target speed and Stop on the device. The indication column lists only the response bytes recorded in the plan.
+
+### Unverified 18-byte Treadmill Data layout
+
+The [second Mac report](hardware-testing.md#phase-36-physical-results) recorded `0x2584` flags and 18 bytes for the last rejected notification. The defined fields account for 15 bytes. Flags and instantaneous speed take two bytes each, distance takes three, energy takes five, heart rate takes one and elapsed time takes two. Bit 13 is reserved. The position and meaning of the remaining three bytes are unknown. See [Bluetooth SIG GATT Specification Supplement §3.258, tables 3.387 and 3.388](https://btprodspecificationrefs.blob.core.windows.net/gatt-specification-supplement/GATT_Specification_Supplement.pdf#page=194).
+
+For exactly `0x2584` and 18 bytes, the preview interprets bytes at offsets 2 and 3 as a little-endian candidate in hundredths of a km/h. It labels that value **Unverified speed**. This layout never updates measured speed, its timestamp or motion evidence. Other lengths with those flags are rejected. Test packets use synthetic field values because the report contained only flags and length.
 
 ## Range and telemetry
 

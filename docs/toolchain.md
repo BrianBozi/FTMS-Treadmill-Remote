@@ -48,7 +48,7 @@ flutter build ios --debug --simulator --no-pub
 
 Run the preview on macOS with `flutter run -d macos`. For iOS, open Simulator from Xcode, boot an iPhone and run `flutter devices`. Pass the simulator's listed ID to `flutter run -d <simulator-id>`. A successful run shows the app name and two scan options. The Connect action appears beside each result once scanning finishes. Use a physical Mac and iPhone for [Bluetooth verification](hardware-testing.md).
 
-Choose your own development team in Xcode when testing on a physical iPhone. Record device and signing checks separately from the simulator build in the [compatibility matrix](compatibility.md).
+Choose your own development team in Xcode when testing on a physical iPhone. Keep personal signing settings out of Git. If iOS requires developer trust after installation, open **Settings → General → VPN & Device Management**. Under **Developer App**, verify that the certificate belongs to your development account and lists FTMS Treadmill Remote before trusting it. See [Flutter’s physical iOS setup guide](https://docs.flutter.dev/platform-integration/ios/setup). Record device and signing checks separately from the simulator build in the [compatibility matrix](compatibility.md).
 
 ### Apple builds in synced folders
 

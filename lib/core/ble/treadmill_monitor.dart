@@ -17,6 +17,15 @@ enum SubscriptionStatus {
   failed,
 }
 
+typedef PacketCounts = ({int received, int invalid});
+
+typedef UnverifiedSpeedSample = ({
+  int hundredthsKmh,
+  DateTime receivedAt,
+  int flags,
+  int packetLength,
+});
+
 /// One set of FTMS subscriptions for the lifetime of a connected treadmill.
 final class TreadmillMonitor {
   TreadmillMonitor(this._session, this.capabilities, {this.onChanged});
@@ -30,14 +39,24 @@ final class TreadmillMonitor {
   bool _closed = false;
   final _states = <String, SubscriptionStatus>{};
   final _invalidPackets = <String>{};
-  int? _lastSpeedHundredthsKmh;
+  final _packetCounts = <String, PacketCounts>{};
+  String? _lastTreadmillDataError;
+  ({int hundredthsKmh, DateTime receivedAt})? _lastSpeed;
+  UnverifiedSpeedSample? _lastUnverifiedSpeed;
+  int _unverifiedSpeedCount = 0;
   FtmsMachineStatus? _lastStatus;
   FtmsControlPointResponse? _lastResponse;
 
-  int? get lastSpeedHundredthsKmh => _lastSpeedHundredthsKmh;
+  int? get lastSpeedHundredthsKmh => _lastSpeed?.hundredthsKmh;
+  DateTime? get lastSpeedReceivedAt => _lastSpeed?.receivedAt;
+  UnverifiedSpeedSample? get lastUnverifiedSpeed => _lastUnverifiedSpeed;
+  int get unverifiedSpeedCount => _unverifiedSpeedCount;
+  String? get lastTreadmillDataError => _lastTreadmillDataError;
   FtmsMachineStatus? get lastStatus => _lastStatus;
   FtmsControlPointResponse? get lastResponse => _lastResponse;
   bool hasInvalidPacket(String uuid) => _invalidPackets.contains(uuid);
+  PacketCounts packetCounts(String uuid) =>
+      _packetCounts[uuid] ?? (received: 0, invalid: 0);
 
   SubscriptionStatus _state(String uuid) =>
       _states[uuid] ?? SubscriptionStatus.unavailable;
@@ -81,8 +100,20 @@ final class TreadmillMonitor {
   }
 
   void _recordMeasuredSpeed(Uint8List packet) {
-    final speed = decodeTreadmillData(packet).instantaneousSpeedHundredthsKmh;
-    if (speed != null) _lastSpeedHundredthsKmh = speed;
+    final data = decodeTreadmillData(packet);
+    if (data.unverifiedSpeedHundredthsKmh case final candidate?) {
+      _unverifiedSpeedCount++;
+      _lastUnverifiedSpeed = (
+        hundredthsKmh: candidate,
+        receivedAt: DateTime.now().toUtc(),
+        flags: data.flags,
+        packetLength: packet.length,
+      );
+      return;
+    }
+    final speed = data.instantaneousSpeedHundredthsKmh;
+    if (speed == null) return;
+    _lastSpeed = (hundredthsKmh: speed, receivedAt: DateTime.now().toUtc());
   }
 
   /// GATT completion does not establish FTMS acceptance. Never retry a write.
@@ -112,16 +143,7 @@ final class TreadmillMonitor {
         FtmsUuids.service,
         uuid,
         mode: mode,
-        onValue: (packet) {
-          if (_closed) return;
-          try {
-            onValue(packet);
-            _invalidPackets.remove(uuid);
-          } on FormatException {
-            _invalidPackets.add(uuid);
-          }
-          onChanged?.call();
-        },
+        onValue: (packet) => _receivePacket(uuid, packet, onValue),
       );
       _cancelSubscriptions.add(cancel);
       if (!_closed) _states[uuid] = SubscriptionStatus.active;
@@ -136,13 +158,40 @@ final class TreadmillMonitor {
     if (!_closed) onChanged?.call();
   }
 
+  void _receivePacket(
+    String uuid,
+    Uint8List packet,
+    void Function(Uint8List) decode,
+  ) {
+    if (_closed) return;
+    final previous = packetCounts(uuid);
+    var invalid = previous.invalid;
+    try {
+      decode(packet);
+      _invalidPackets.remove(uuid);
+    } on FormatException catch (error) {
+      invalid++;
+      _invalidPackets.add(uuid);
+      if (uuid == FtmsUuids.treadmillData) {
+        // Keep the last rejection for the report, even after a valid sample.
+        _lastTreadmillDataError = error.message;
+      }
+    }
+    _packetCounts[uuid] = (received: previous.received + 1, invalid: invalid);
+    onChanged?.call();
+  }
+
   Future<void> close() => _shutdown ??= _close();
 
   Future<void> _close() async {
     _closed = true;
     _states.clear();
     _invalidPackets.clear();
-    _lastSpeedHundredthsKmh = null;
+    _packetCounts.clear();
+    _lastTreadmillDataError = null;
+    _lastSpeed = null;
+    _lastUnverifiedSpeed = null;
+    _unverifiedSpeedCount = 0;
     _lastStatus = null;
     _lastResponse = null;
     // Include the cancellation handle from an enable request still in flight.

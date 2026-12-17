@@ -37,6 +37,7 @@ enum _LinkStatus {
 
 class _DiscoveryPageState extends State<DiscoveryPage> {
   Stream<List<BleAdvertisement>>? _scanResults;
+  bool _broadScan = false;
   String? _notice;
   BleAdvertisement? _selectedDevice;
   BleSession? _session;
@@ -46,6 +47,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     if (_selectedDevice != null) return;
     setState(() {
       _notice = null;
+      _broadScan = broad;
       _scanResults = discoverTreadmills(widget.transport, broad: broad);
     });
   }
@@ -167,7 +169,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'This preview reads treadmill capabilities and listens for updates. Treadmill controls are unavailable.',
+          'Read-only diagnostics show capabilities and packet errors. This preview sends no treadmill commands.',
         ),
         const SizedBox(height: 20),
         if (_notice case final notice?) Text(notice),
@@ -189,7 +191,14 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       else
         const LinearProgressIndicator(),
       if (_linkStatus == _LinkStatus.connected && _session != null)
-        TreadmillDetails(key: ObjectKey(_session), session: _session!),
+        TreadmillDetails(
+          key: ObjectKey(_session),
+          session: _session!,
+          scan: (
+            mode: _broadScan ? 'All nearby devices' : 'FTMS advertisements',
+            advertisedServices: device.serviceUuids,
+          ),
+        ),
     ];
   }
 

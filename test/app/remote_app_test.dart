@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ftms_treadmill_remote/app/remote_app.dart';
@@ -20,7 +21,258 @@ Future<void> _tapConnect(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+void _observeClipboard(WidgetTester tester, ValueChanged<String> onCopy) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      onCopy(call.arguments['text'] as String);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+}
+
 void main() {
+  testWidgets('18-byte 0x2584 reports show an unverified speed separately', (
+    tester,
+  ) async {
+    const service = InMemoryService({
+      FtmsUuids.treadmillData: {GattProperty.notify},
+    });
+    final transport = InMemoryBleTransport(
+      [BleAdvertisement(deviceId: 'pad')],
+      servicesByDevice: const {
+        'pad': {FtmsUuids.service: service},
+      },
+    );
+    await _scanAllDevices(tester, transport);
+    await _tapConnect(tester);
+
+    // The third Mac report gave the count and last candidate only. Vary the
+    // synthetic readings to check that the copy includes the latest value.
+    const reportedCount = 1512;
+    final nonzero = [0x84, 0x25, 0xc0, 0, ...List.filled(14, 0)];
+    final zero = [0x84, 0x25, ...List.filled(16, 0)];
+    for (var i = 0; i < reportedCount - 1; i++) {
+      transport.emit(FtmsUuids.service, FtmsUuids.treadmillData, nonzero);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('1.92 km/h'), findsOneWidget);
+    transport.emit(FtmsUuids.service, FtmsUuids.treadmillData, zero);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('1512 received, 0 invalid, 1512 unverified'),
+      findsOneWidget,
+    );
+    expect(find.text('Unverified speed'), findsOneWidget);
+    expect(find.text('Flags 0x2584, 18 bytes'), findsOneWidget);
+    expect(find.text('Unverified sample (UTC)'), findsOneWidget);
+    expect(find.text('0.00 km/h'), findsOneWidget);
+    expect(find.text('Last measured speed'), findsNothing);
+    expect(find.text('Speed received (UTC)'), findsNothing);
+
+    String? copied;
+    _observeClipboard(tester, (text) => copied = text);
+    await tester.ensureVisible(find.text('Copy diagnostics'));
+    await tester.tap(find.text('Copy diagnostics'));
+    await tester.pumpAndSettle();
+    expect(copied, contains('Unverified speed: 0.00 km/h'));
+    expect(copied, contains('Unverified layout: Flags 0x2584, 18 bytes'));
+    expect(
+      copied,
+      contains(
+        'Treadmill data (2ACD): 1512 received, 0 invalid, 1512 unverified',
+      ),
+    );
+    expect(copied, isNot(contains('Last measured speed')));
+    expect(copied, isNot(contains('Last rejected 2ACD')));
+    expect(transport.writes, isEmpty);
+  });
+
+  testWidgets('rejected treadmill data explains why speed is unavailable', (
+    tester,
+  ) async {
+    // Reconstruct the read values from the owner's December 16 Mac report.
+    const service = InMemoryService(
+      {
+        FtmsUuids.treadmillData: {GattProperty.notify},
+        FtmsUuids.machineStatus: {GattProperty.notify},
+        FtmsUuids.controlPoint: {
+          GattProperty.indicate,
+          GattProperty.writeWithoutResponse,
+        },
+        FtmsUuids.feature: {GattProperty.read},
+        FtmsUuids.supportedSpeedRange: {GattProperty.read},
+      },
+      values: {
+        FtmsUuids.feature: [0x45, 0x56, 0, 0, 0x05, 0, 0, 0],
+        FtmsUuids.supportedSpeedRange: [0xa0, 0, 0x24, 0x03, 0x20, 0],
+      },
+    );
+    final transport = InMemoryBleTransport(
+      [BleAdvertisement(deviceId: 'pad')],
+      servicesByDevice: const {
+        'pad': {FtmsUuids.service: service},
+      },
+    );
+    await _scanAllDevices(tester, transport);
+    await _tapConnect(tester);
+
+    // Recreate the Mac report's counts with synthetic packets. The first
+    // report did not include the actual flags from the treadmill.
+    for (var i = 0; i < 4; i++) {
+      transport.emit(FtmsUuids.service, FtmsUuids.treadmillData, [2, 0, 0, 0]);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('4 received, 4 invalid (latest invalid)'), findsOneWidget);
+    expect(find.text('0x00005645'), findsOneWidget);
+    expect(find.text('0x00000005'), findsOneWidget);
+    expect(find.text('Reported supported'), findsOneWidget);
+    expect(find.text('Indications confirmed'), findsOneWidget);
+    expect(find.text('Awaiting speed'), findsOneWidget);
+    expect(transport.writes, isEmpty);
+    expect(
+      find.text('Flags 0x0002 require 6 bytes, received 4'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'copy diagnostics captures this session without device identifiers',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 667));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      String? copied;
+      _observeClipboard(tester, (text) => copied = text);
+      const service = InMemoryService(
+        {
+          FtmsUuids.treadmillData: {GattProperty.notify},
+          FtmsUuids.controlPoint: {
+            GattProperty.indicate,
+            GattProperty.writeWithoutResponse,
+          },
+          FtmsUuids.supportedSpeedRange: {GattProperty.read},
+        },
+        values: {
+          FtmsUuids.supportedSpeedRange: [0xa0, 0, 0x24, 0x03, 0x20, 0],
+        },
+      );
+      const customUuid = '12345678-1111-2222-3333-123456789012';
+      final transport = InMemoryBleTransport(
+        [
+          BleAdvertisement(
+            deviceId: 'private-id',
+            name: 'Private name',
+            serviceUuids: const {FtmsUuids.service, customUuid},
+          ),
+        ],
+        servicesByDevice: const {
+          'private-id': {FtmsUuids.service: service},
+        },
+      );
+      await _scanAllDevices(tester, transport);
+      await _tapConnect(tester);
+      transport.emit(FtmsUuids.service, FtmsUuids.treadmillData, [0]);
+      transport.emit(FtmsUuids.service, FtmsUuids.treadmillData, [
+        0,
+        0,
+        0xa0,
+        0,
+      ]);
+      await tester.pumpAndSettle();
+      expect(copied, isNull);
+      await tester.ensureVisible(find.text('Copy diagnostics'));
+      await tester.tap(find.text('Copy diagnostics'));
+      await tester.pumpAndSettle();
+
+      expect(copied, contains('Scan: All nearby devices'));
+      expect(copied, contains('Advertised services: 1826'));
+      expect(copied, contains('Speed received (UTC)'));
+      expect(copied, contains('Control point: Indications confirmed'));
+      expect(copied, contains('Write mode: Without response'));
+      expect(copied, contains('Reported range: 1.60–8.04 km/h'));
+      expect(copied, contains('Last measured speed: 1.60 km/h'));
+      expect(copied, contains('Treadmill data (2ACD): 2 received, 1 invalid'));
+      expect(
+        copied,
+        contains(
+          'Last rejected 2ACD: Incomplete flags (need 2 bytes, received 1)',
+        ),
+      );
+      expect(copied, contains('Control point (2AD9): 0 received, 0 invalid'));
+      expect(copied, isNot(contains('Private name')));
+      expect(copied, isNot(contains('private-id')));
+      expect(copied, isNot(contains('ate-id')));
+      expect(copied, isNot(contains(customUuid)));
+      expect(transport.writes, isEmpty);
+    },
+  );
+
+  testWidgets('diagnostics separate advertised services from FTMS discovery', (
+    tester,
+  ) async {
+    const service = InMemoryService({
+      FtmsUuids.treadmillData: {GattProperty.notify},
+      FtmsUuids.controlPoint: {
+        GattProperty.indicate,
+        GattProperty.writeWithResponse,
+      },
+    });
+    final transport = InMemoryBleTransport(
+      [
+        BleAdvertisement(
+          deviceId: 'pad',
+          serviceUuids: const {'0000180d-0000-1000-8000-00805f9b34fb'},
+        ),
+      ],
+      servicesByDevice: const {
+        'pad': {FtmsUuids.service: service},
+      },
+    );
+    await _scanAllDevices(tester, transport);
+    await _tapConnect(tester);
+
+    expect(find.text('Advertised services'), findsOneWidget);
+    expect(find.text('180D'), findsOneWidget);
+    expect(find.text('FTMS control point detected'), findsOneWidget);
+    expect(find.text('Control point (2AD9)'), findsWidgets);
+    expect(find.text('Indicate, Write with response'), findsOneWidget);
+    expect(transport.writes, isEmpty);
+  });
+
+  testWidgets('diagnostics preserve scan details after discovery times out', (
+    tester,
+  ) async {
+    final transport = InMemoryBleTransport(
+      [
+        BleAdvertisement(deviceId: 'pad', serviceUuids: {FtmsUuids.service}),
+      ],
+      servicesByDevice: const {
+        'pad': {
+          FtmsUuids.service: InMemoryService(
+            {},
+            discoveryFailure: GattFailure.timedOut,
+          ),
+        },
+      },
+    );
+    await tester.pumpWidget(RemoteApp(transport: transport));
+    await tester.tap(find.text('Scan for treadmills'));
+    await tester.pumpAndSettle();
+    await _tapConnect(tester);
+    expect(find.text('FTMS advertisements'), findsOneWidget);
+    expect(find.text('1826'), findsOneWidget);
+    expect(find.textContaining('FTMS discovery timed out'), findsOneWidget);
+    expect(find.text('Copy diagnostics'), findsOneWidget);
+    expect(find.text('Packets this session'), findsNothing);
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Copy diagnostics'), findsNothing);
+  });
+
   testWidgets(
     'preview subscribes and separates measured speed from status without writes',
     (tester) async {
@@ -205,17 +457,22 @@ void main() {
     },
   );
 
-  testWidgets('permission denial points to settings instead of an empty list', (
-    tester,
-  ) async {
-    await tester.pumpWidget(RemoteApp(transport: _PermissionDeniedTransport()));
-    await tester.tap(find.text('Scan for treadmills'));
-    await tester.pumpAndSettle();
+  for (final (failure, expectedMessage) in [
+    (BleScanFailure.permissionDenied, 'Allow Bluetooth access for this app'),
+    (BleScanFailure.poweredOff, 'Turn on Bluetooth, then scan again.'),
+  ]) {
+    testWidgets('a scan blocked by $failure explains how to retry', (
+      tester,
+    ) async {
+      await tester.pumpWidget(RemoteApp(transport: _FailedScan(failure)));
+      await tester.tap(find.text('Scan for treadmills'));
+      await tester.pumpAndSettle();
 
-    expect(find.textContaining('Allow Bluetooth access'), findsOneWidget);
-    expect(find.textContaining('No devices found'), findsNothing);
-    expect(find.text('Scan for treadmills'), findsOneWidget);
-  });
+      expect(find.textContaining(expectedMessage), findsOneWidget);
+      expect(find.textContaining('No devices found'), findsNothing);
+      expect(find.text('Scan for treadmills'), findsOneWidget);
+    });
+  }
 
   testWidgets('discovery starts on demand and broadening is explicit', (
     tester,
@@ -258,10 +515,13 @@ class _FailedConnection implements BleTransport {
   Future<BleSession> connect(String deviceId) async => throw failure;
 }
 
-class _PermissionDeniedTransport implements BleTransport {
+class _FailedScan implements BleTransport {
+  _FailedScan(this.failure);
+
+  final BleScanFailure failure;
+
   @override
-  Stream<BleAdvertisement> scan({String? serviceUuid}) =>
-      Stream.error(BleScanFailure.permissionDenied);
+  Stream<BleAdvertisement> scan({String? serviceUuid}) => Stream.error(failure);
 
   @override
   Future<BleSession> connect(String deviceId) =>

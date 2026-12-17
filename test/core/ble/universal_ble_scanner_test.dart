@@ -39,7 +39,7 @@ class _ScanRadio extends UniversalBlePlatform {
   }) async {
     scanInProgress = true;
     filter = scanFilter;
-    scanStarted.complete();
+    if (!scanStarted.isCompleted) scanStarted.complete();
     updateScanResult(
       BleDevice(deviceId: 'pad', name: 'Linker', services: ['1826']),
     );
@@ -65,6 +65,20 @@ void main() {
       scanDuration: Duration.zero,
     );
     expect(await zeroDurationScanner.scan().toList(), hasLength(1));
+    expect(radio.scanInProgress, isFalse);
+  });
+
+  test('a broad rescan can rediscover the same treadmill', () async {
+    const scanner = UniversalBleScanner(scanDuration: Duration.zero);
+    final filtered = await scanner
+        .scan(serviceUuid: FtmsUuids.service)
+        .toList();
+    expect(filtered.single.deviceId, 'pad');
+    expect(radio.filter?.withServices, [FtmsUuids.service]);
+
+    final nearby = await scanner.scan().toList();
+    expect(radio.filter, isNull);
+    expect(nearby.single.deviceId, 'pad');
     expect(radio.scanInProgress, isFalse);
   });
 

@@ -70,6 +70,81 @@ void main() {
     },
   );
 
+  test(
+    'diagnostics count received and malformed packets per session',
+    () async {
+      final monitor = await connect();
+      await monitor.start();
+      const data = FtmsUuids.treadmillData;
+      const status = FtmsUuids.machineStatus;
+      expect(monitor.packetCounts(data), (received: 0, invalid: 0));
+
+      transport.emit(FtmsUuids.service, data, [0, 0, 0, 0, 0xff]);
+      expect(
+        monitor.lastTreadmillDataError,
+        'Flags 0x0000 require 4 bytes, received 5',
+      );
+      transport.emit(FtmsUuids.service, data, [0, 0, 0, 0]);
+      transport.emit(FtmsUuids.service, status, [5, 0xc0, 0]);
+      expect(monitor.packetCounts(data), (received: 2, invalid: 1));
+      expect(monitor.packetCounts(status), (received: 1, invalid: 0));
+      expect(monitor.hasInvalidPacket(data), isFalse);
+
+      await monitor.close();
+      expect(monitor.packetCounts(data), (received: 0, invalid: 0));
+      expect(monitor.lastTreadmillDataError, isNull);
+    },
+  );
+
+  test(
+    'diagnostics timestamp only packets containing a measured speed',
+    () async {
+      final monitor = await connect();
+      await monitor.start();
+      const data = FtmsUuids.treadmillData;
+      expect(monitor.lastSpeedReceivedAt, isNull);
+      transport.emit(FtmsUuids.service, data, [0, 0, 0, 0]);
+      final receivedAt = monitor.lastSpeedReceivedAt;
+      expect(receivedAt?.isUtc, isTrue);
+
+      transport.emit(FtmsUuids.service, data, [1, 0]);
+      transport.emit(FtmsUuids.service, data, [0]);
+      transport.emit(FtmsUuids.service, FtmsUuids.machineStatus, [5, 0xc0, 0]);
+      expect(monitor.lastSpeedReceivedAt, same(receivedAt));
+
+      await monitor.close();
+      expect(monitor.lastSpeedReceivedAt, isNull);
+    },
+  );
+
+  test(
+    'unverified zero never refreshes or replaces a measured speed',
+    () async {
+      final monitor = await connect();
+      await monitor.start();
+      const data = FtmsUuids.treadmillData;
+      transport.emit(FtmsUuids.service, data, [0, 0, 0xc0, 0]);
+      final measuredAt = monitor.lastSpeedReceivedAt;
+
+      transport.emit(FtmsUuids.service, data, [
+        0x84,
+        0x25,
+        ...List.filled(16, 0),
+      ]);
+      expect(monitor.lastSpeedHundredthsKmh, 192);
+      expect(monitor.lastSpeedReceivedAt, same(measuredAt));
+      expect(monitor.lastUnverifiedSpeed?.hundredthsKmh, 0);
+      expect(monitor.unverifiedSpeedCount, 1);
+      expect(monitor.lastTreadmillDataError, isNull);
+      expect(transport.writes, isEmpty);
+
+      transport.dropConnection();
+      await session.disconnected;
+      expect(monitor.lastUnverifiedSpeed, isNull);
+      expect(monitor.unverifiedSpeedCount, 0);
+    },
+  );
+
   test('closing during setup prevents later subscriptions', () async {
     final monitor = await connect(
       controlPoint: {GattProperty.indicate, GattProperty.writeWithResponse},

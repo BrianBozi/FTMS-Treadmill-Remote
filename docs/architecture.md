@@ -33,6 +33,12 @@ The [treadmill monitor](../lib/core/ble/treadmill_monitor.dart) subscribes to Tr
 
 The adapter attaches each listener before enabling updates so it can receive the first packet during setup. A write requires confirmed indications on the same session and characteristic plus a supported [write mode](ftms-protocol.md#commands-and-confirmation). Only simulated tests exercise this path. The preview never requests control or issues motion commands.
 
+### Read-only diagnostics
+
+The [diagnostic view](../lib/app/treadmill_details.dart) combines the scan mode and advertised services with [formatted FTMS results](../lib/app/treadmill_diagnostics.dart). It keeps the scan information visible if discovery fails. The screen and clipboard report share the same session snapshot. The report excludes the peripheral name, platform device ID and custom 128-bit service UUIDs.
+
+The monitor counts packets per characteristic without retaining a packet log. It tracks the [unverified 18-byte layout](ftms-protocol.md#unverified-18-byte-treadmill-data-layout) separately from invalid packets. Its candidate speed has its own timestamp. Only a standard speed sample updates measured speed and its receipt time. Both readings and all counts clear on disconnect.
+
 ## Connection and command policy
 
 1. Prefer showing candidates advertising FTMS and offer a broader scan for devices that omit it. The user selects a device before the adapter connects.
