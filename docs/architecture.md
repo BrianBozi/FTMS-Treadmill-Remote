@@ -1,6 +1,6 @@
 # Architecture
 
-Use one Flutter and Dart application with a shared treadmill controller. Phase 1 starts with a placeholder macOS and iOS app. The BLE adapter, protocol logic and motion controls arrive in the phases listed in the [project plan](../PROJECT_PLAN.md).
+Use one Flutter and Dart application with a shared treadmill controller. Phase 1 starts with a placeholder macOS and iOS app. The [BLE](glossary.md#bluetooth-basics) adapter, protocol logic and motion controls arrive in the phases listed in the [project plan](../PROJECT_PLAN.md).
 
 ## Modules
 
@@ -11,9 +11,33 @@ Use one Flutter and Dart application with a shared treadmill controller. Phase 1
 | FTMS protocol | Take bytes or typed values and return decoded data, encoded payloads or validation errors. Keep the protocol pure Dart so fixtures can exercise it without Flutter or a device. |
 | BLE transport | Scan, open one selected peripheral session, and expose discovered characteristics, reads, subscriptions, writes and link events. Translate platform errors and isolate plugin-owned objects. |
 
-The transport interface is the initial seam. A `universal_ble` adapter handles Apple hardware first and an in-memory adapter drives deterministic controller tests. Let both report the same connection and subscription events. Keep the plugin out of widgets and the protocol module. Add native Swift code only if the menu bar or lifecycle proof exposes a gap that the shared shell cannot cover. See the [platform research](platform-research.md) for package candidates and caveats.
+The [BLE transport interface](../lib/core/ble/ble_transport.dart) separates the app from the plugin. A scan yields advertisements. The user selects a device by its platform ID, even when names repeat or services are absent from the advertisement. Each connection returns a new session. Its `disconnected` future completes on local disconnect or link loss. Closing an old session leaves a newer connection intact.
+
+The [in-memory adapter](../test/support/in_memory_ble_transport.dart) replays scan results and simulates link loss in tests. The [Apple scanner](../lib/platform/universal_ble_scanner.dart) implements the scan portion of the interface. It requests access when a scan starts, monitors Bluetooth availability and stops on cancellation, adapter loss or a ten-second deadline. Only one scan can own the plugin's shared result stream at a time.
+
+[Treadmill discovery](../lib/core/ble/treadmill_discovery.dart) requests the FTMS service filter by default. An explicit broader scan removes that filter. Each scan merges partial advertisements by device ID and lists FTMS candidates first. The preview receives snapshots and typed failures without importing the plugin.
+
+The [Bluetooth transport](../lib/platform/universal_ble_transport.dart) reserves one session from the start of a connection attempt. It listens for device and adapter changes before connecting. An attempt has a 15-second deadline. On timeout the transport requests cancellation of the native link. A disconnect has a five-second deadline and requires evidence of closure. If cleanup remains unconfirmed, the same session stays reserved for a manual disconnect retry. A lost link releases its listeners and requires a new user selection. The preview exposes these link states while FTMS capability checks and control acquisition remain separate milestones.
 
 Flutter's architecture guide gives examples of keeping widget behavior separate from state and platform access. The module table above defines the split for this app. [Flutter app architecture guide](https://docs.flutter.dev/app-architecture/guide)
+
+### Read-only capability discovery
+
+After connection, [capability discovery](../lib/core/ble/treadmill_capabilities.dart) inspects the FTMS service on that session. An omitted service in the scan does not prevent discovery. The adapter rejects ambiguous UUIDs, applies a ten-second timeout to each native discovery or read and discards results after disconnect. On a rapid reconnect, it waits for any outstanding discovery for that device to finish before requesting a fresh service list.
+
+The feature and range reads are independent. A missing, unreadable or malformed value leaves the other result visible. The [preview](../lib/app/treadmill_details.dart) reports properties and decoded values separately from subscription results.
+
+### Session subscriptions
+
+The [treadmill monitor](../lib/core/ble/treadmill_monitor.dart) subscribes to Treadmill Data, then Machine Status and control point replies where supported. Each subscription tracks its own progress and packet errors. A failed control point subscription leaves working telemetry available. Closing the monitor clears its readings immediately and releases listeners, including any whose setup was still pending.
+
+The adapter attaches each listener before enabling updates so it can receive the first packet during setup. A write requires confirmed indications on the same session and characteristic plus a supported [write mode](ftms-protocol.md#commands-and-confirmation). Only simulated tests exercise this path. The preview never requests control or issues motion commands.
+
+### Read-only diagnostics
+
+The [diagnostic view](../lib/app/treadmill_details.dart) combines the scan mode and advertised services with [formatted FTMS results](../lib/app/treadmill_diagnostics.dart). It keeps the scan information visible if discovery fails. The screen and clipboard report share the same session snapshot. The report excludes the peripheral name, platform device ID and custom 128-bit service UUIDs.
+
+The monitor counts packets per characteristic without retaining a packet log. It tracks the [unverified 18-byte layout](ftms-protocol.md#unverified-18-byte-treadmill-data-layout) separately from invalid packets. Its candidate speed has its own timestamp. Only a standard speed sample updates measured speed and its receipt time. Both readings and all counts clear on disconnect.
 
 ## Connection and command policy
 

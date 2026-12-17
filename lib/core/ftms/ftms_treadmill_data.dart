@@ -2,10 +2,17 @@ import 'dart:typed_data';
 
 /// The flags and live belt-speed reading in one Treadmill Data notification.
 final class FtmsTreadmillData {
-  const FtmsTreadmillData._(this.flags, this.instantaneousSpeedHundredthsKmh);
+  const FtmsTreadmillData._(
+    this.flags, {
+    this.instantaneousSpeedHundredthsKmh,
+    this.unverifiedSpeedHundredthsKmh,
+  });
 
   final int flags;
   final int? instantaneousSpeedHundredthsKmh;
+
+  /// Diagnostic only. The field position is unconfirmed on this packet layout.
+  final int? unverifiedSpeedHundredthsKmh;
 
   bool get hasMoreData => (flags & 0x01) != 0;
 }
@@ -31,11 +38,28 @@ const _optionalFieldSizes = [
 /// Earlier fragments in a split record omit live speed. Their speed is null.
 FtmsTreadmillData decodeTreadmillData(Uint8List packet) {
   if (packet.length < 2) {
-    throw const FormatException('Missing FTMS Treadmill Data flags');
+    throw FormatException(
+      'Incomplete flags (need 2 bytes, received ${packet.length})',
+    );
   }
 
   final data = ByteData.sublistView(packet);
   final flags = data.getUint16(0, Endian.little);
+
+  // The Mac capture sets reserved bit 13 and includes three unexplained bytes.
+  // Only inspect the standard speed position for this exact observed layout.
+  if (flags == 0x2584) {
+    if (packet.length != 18) {
+      throw FormatException(
+        'Unrecognized length for flags 0x2584 (received ${packet.length} bytes)',
+      );
+    }
+    return FtmsTreadmillData._(
+      flags,
+      unverifiedSpeedHundredthsKmh: data.getUint16(2, Endian.little),
+    );
+  }
+
   final hasSpeed = (flags & 0x01) == 0;
   var expectedLength = hasSpeed ? 4 : 2;
   for (var index = 0; index < _optionalFieldSizes.length; index++) {
@@ -44,14 +68,16 @@ FtmsTreadmillData decodeTreadmillData(Uint8List packet) {
     }
   }
   if (packet.length != expectedLength) {
+    final hexFlags = flags.toRadixString(16).padLeft(4, '0').toUpperCase();
     throw FormatException(
-      'FTMS Treadmill Data flags require $expectedLength bytes, '
-      'got ${packet.length}',
+      'Flags 0x$hexFlags require $expectedLength bytes, received ${packet.length}',
     );
   }
 
   return FtmsTreadmillData._(
     flags,
-    hasSpeed ? data.getUint16(2, Endian.little) : null,
+    instantaneousSpeedHundredthsKmh: hasSpeed
+        ? data.getUint16(2, Endian.little)
+        : null,
   );
 }
