@@ -1,9 +1,10 @@
 # Project documentation
 
-The [project plan](../PROJECT_PLAN.md) records the initial hardware observations and development phases. The Phase 0 notes below describe what to build and how to verify it.
+The [project plan](../PROJECT_PLAN.md) records the initial hardware observations and development phases.
 
 | Document | Contents |
 | --- | --- |
+| [Glossary](glossary.md) | Bluetooth acronyms, connection terms and examples from treadmill diagnostics |
 | [Architecture](architecture.md) | Bluetooth transport, controller states and app lifecycle |
 | [FTMS protocol](ftms-protocol.md) | Capabilities, command responses and observed device quirks |
 | [Hardware testing](hardware-testing.md) | Apple compatibility checklist, known observations and pending test runs |

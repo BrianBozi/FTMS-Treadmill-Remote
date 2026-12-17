@@ -1,6 +1,8 @@
 # FTMS Treadmill Remote
 
-A planned free, offline Bluetooth remote for treadmills and walking pads with compatible Fitness Machine Service (FTMS) controls. The goal is to provide the basics of a physical remote using Flutter and Dart.
+A planned free, offline Bluetooth Low Energy (BLE) remote for treadmills and walking pads with compatible Fitness Machine Service (FTMS) controls. The goal is to provide the basics of a physical remote using Flutter and Dart.
+
+The [glossary](docs/glossary.md) explains BLE, FTMS, GATT and the terms in a treadmill diagnostics report.
 
 ## Project status
 

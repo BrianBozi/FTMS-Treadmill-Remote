@@ -1,5 +1,7 @@
 # FTMS protocol
 
+See the [glossary](glossary.md) for Bluetooth terminology and a guide to reading packet counts.
+
 The app acts as a Bluetooth LE central and as an FTMS collector. Read the Bluetooth SIG [Fitness Machine Service 1.0.1](https://www.bluetooth.com/specifications/specs/fitness-machine-service-1-0-1/) and [Fitness Machine Profile 1.0.1](https://www.bluetooth.com/specifications/specs/fitness-machine-profile-1-0-1/) under the adopted specifications. The table below names the subset used for treadmill control. [Bluetooth SIG Assigned Numbers](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Assigned_Numbers/out/en/index-en.html)
 
 | UUID | Purpose |

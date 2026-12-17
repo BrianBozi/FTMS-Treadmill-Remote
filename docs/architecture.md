@@ -1,6 +1,6 @@
 # Architecture
 
-Use one Flutter and Dart application with a shared treadmill controller. Phase 1 starts with a placeholder macOS and iOS app. The BLE adapter, protocol logic and motion controls arrive in the phases listed in the [project plan](../PROJECT_PLAN.md).
+Use one Flutter and Dart application with a shared treadmill controller. Phase 1 starts with a placeholder macOS and iOS app. The [BLE](glossary.md#bluetooth-basics) adapter, protocol logic and motion controls arrive in the phases listed in the [project plan](../PROJECT_PLAN.md).
 
 ## Modules
 
